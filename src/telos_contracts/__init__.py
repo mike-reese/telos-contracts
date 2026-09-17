@@ -19,7 +19,7 @@ __all__ = [
     "validate",
 ]
 
-CONTRACT_VERSION = "0.2.0"
+CONTRACT_VERSION = "0.3.0"
 
 SCHEMA_NAMES = (
     "submission",

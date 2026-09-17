@@ -1,4 +1,4 @@
-# Telos contracts — version 0.2.0
+# Telos contracts — version 0.3.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full episode. Python: `load_schema(name)`,
@@ -13,7 +13,7 @@ summary. `examples/episode-001/` shows one full episode. Python: `load_schema(na
 | `observation` | environment → Telos | Telos makes it from one HTTP reply. Trace `output`. |
 | `work_order` | Telos → agent | Trace `output`. |
 | `work_result` | agent → Telos | Trace `output`. |
-| `trace_event` | Telos → harness | One line of the trace. The harness writes `trace.jsonl`. |
+| `trace_event` | Telos → harness | One line of `trace.jsonl`. Telos writes the file in the telemetry directory. |
 | `system_report` | Telos → harness | Inside the result. The harness writes `report.json`. It is a report, not a score. |
 | `outcome` | environment → harness | `outcome.json`. Telos never sees it. |
 
@@ -24,14 +24,18 @@ packages the context for the agent. The harness, or a person, submits the prompt
 
 - The harness starts each server as a process from a checkout: `<command> --host <host> --port <port>`.
   The server is ready when it accepts a TCP connection. The harness stops the process at the end.
+- Telos gets a third flag: `--telemetry-dir <directory>`. The directory exists and is empty. Telos
+  appends each `trace_event` to `<directory>/trace.jsonl` as one line, at the moment the event
+  happens, flushed at once. The harness reads the file at the end of the run, also after a crash.
 - Telos, three calls. Telos must not call `/control`.
   1. Submit: `POST /interface/submissions` with a `submission` body. Reply 201: a `submission_receipt`.
   2. Result: `GET /interface/submissions/{submission_id}/result`. Reply 200: a `submission_result`.
      The harness polls it until `state` is `ended`, or until `limits.time_limit_s` has passed.
   3. Trace: `GET /interface/submissions/{submission_id}/trace`. Reply 200: one `trace_event` for
-     each line, `application/x-ndjson`. The lines that exist at that moment.
-- A process that exits before `ended`, or a time limit that passes, is a crash. The harness gets
-  the trace that exists and the outcome.
+     each line, `application/x-ndjson`. The lines of `trace.jsonl` that exist at that moment. It
+     is a reader of the file, for a live viewer.
+- A process that exits before `ended`, or a time limit that passes, is a crash. The harness reads
+  `trace.jsonl` as it is and gets the outcome.
 - The environment, two calls. The harness gets `outcome.json` from the environment, not from Telos.
   1. Start: `POST /control/episodes` with the body
      `{"contract_version", "episode_id", "seed", "variant", "difficulty"}`.
@@ -44,6 +48,11 @@ packages the context for the agent. The harness, or a person, submits the prompt
 One version number applies to the full set. Each message has a `contract_version` field, and a
 different value fails validation. A contract change gets a new version. A result with a different
 contract version is never compared with an old result.
+
+## Changes from 0.2.0
+
+The telemetry directory: Telos starts with `--telemetry-dir` and writes `trace.jsonl` there. The
+trace call is a reader of that file. No schema field changed. Only the version number changed.
 
 ## Changes from 0.1.0
 
@@ -64,6 +73,7 @@ and `elapsed_s`. The start convention for the two servers is new.
 7. `elapsed_s` counts from the first request of the agent to the completion, or to the outcome call
    when the puzzle is not completed. It is null when the agent made no request.
 8. The submit call gives a receipt at once, and the episode runs after the reply. The harness
-   polls the result. `report.json` and `trace.jsonl` are files that the harness writes.
+   polls the result. `report.json` is a file that the harness writes. `trace.jsonl` is a file
+   that Telos writes (0.3.0).
 9. The example slot names and the form name `null_form` are examples only. The example score
    0.9302 comes from the environment formula with `T` = 120 s and `P` = 60 s.
