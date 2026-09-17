@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:telos-contracts:submission_receipt",
+  "title": "Submission receipt",
+  "description": "Telos to the harness. The reply 201 to POST /interface/submissions.",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "const": "0.2.0"
+    },
+    "submission_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "episode_id": {
+      "type": "string",
+      "minLength": 1
+    }
+  },
+  "required": [
+    "contract_version",
+    "submission_id",
+    "episode_id"
+  ],
+  "additionalProperties": false
+}

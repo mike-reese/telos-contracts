@@ -34,10 +34,14 @@ def embedded(name: str) -> list[dict]:
 
 
 def valid_example(name: str) -> dict:
-    if name == "episode_request":
-        return read_json("request.json")
+    if name == "submission":
+        return read_json("submission.json")
+    if name == "submission_receipt":
+        return read_json("receipt.json")
+    if name == "submission_result":
+        return read_json("result.json")
     if name == "configuration":
-        return read_json("request.json")["configuration"]
+        return read_json("submission.json")["episode"]["configuration"]
     if name == "trace_event":
         return read_trace()[0]
     if name == "system_report":
@@ -72,7 +76,9 @@ def test_unknown_schema_name_is_an_error():
 @pytest.mark.parametrize(
     ("file_name", "schema_name"),
     [
-        ("request.json", "episode_request"),
+        ("submission.json", "submission"),
+        ("receipt.json", "submission_receipt"),
+        ("result.json", "submission_result"),
         ("report.json", "system_report"),
         ("outcome.json", "outcome"),
     ],
@@ -82,12 +88,19 @@ def test_example_file_validates(file_name, schema_name):
 
 
 def test_example_configuration_validates():
-    validate("configuration", read_json("request.json")["configuration"])
+    validate("configuration", read_json("submission.json")["episode"]["configuration"])
 
 
-def test_example_files_are_the_four_files():
+def test_example_files_are_the_six_files():
     names = {path.name for path in EPISODE.iterdir()}
-    assert names == {"request.json", "trace.jsonl", "report.json", "outcome.json"}
+    assert names == {
+        "submission.json",
+        "receipt.json",
+        "result.json",
+        "trace.jsonl",
+        "report.json",
+        "outcome.json",
+    }
 
 
 def test_each_trace_line_validates():
@@ -106,12 +119,18 @@ def test_each_message_inside_the_trace_validates(name):
 
 
 def test_example_episode_has_one_identity():
-    request = read_json("request.json")
-    episode_id = request["episode_id"]
+    episode = read_json("submission.json")["episode"]
+    episode_id = episode["episode_id"]
+    receipt = read_json("receipt.json")
+    result = read_json("result.json")
+    assert receipt["episode_id"] == episode_id
+    assert result["episode_id"] == episode_id
+    assert result["submission_id"] == receipt["submission_id"]
+    assert result["report"] == read_json("report.json")
     assert read_json("report.json")["episode_id"] == episode_id
     assert read_json("outcome.json")["episode_id"] == episode_id
     assert {line["episode_id"] for line in read_trace()} == {episode_id}
-    assert request["model"]["id"] == request["configuration"]["controls"]["model_id"]
+    assert episode["model"]["id"] == episode["configuration"]["controls"]["model_id"]
 
 
 def _remove(path: list):
@@ -134,7 +153,9 @@ def _put(path: list, value):
 
 # One invalid example for each schema: (the change, the keyword that must fail).
 INVALID = {
-    "episode_request": (_remove(["limits"]), "required"),
+    "submission": (_remove(["episode", "limits"]), "required"),
+    "submission_receipt": (_put(["submission_id"], ""), "minLength"),
+    "submission_result": (_put(["state"], "running"), "oneOf"),
     "configuration": (_remove(["slots", "interpret", "params"]), "required"),
     "observation": (_put(["status"], "200"), "type"),
     "work_order": (_put(["confidence"], 1.5), "maximum"),
@@ -162,25 +183,38 @@ def test_invalid_example_fails(name):
 
 def test_different_contract_version_fails():
     data = read_json("outcome.json")
-    data["contract_version"] = "0.2.0"
+    data["contract_version"] = "0.1.0"
     with pytest.raises(ValidationError):
         validate("outcome", data)
 
 
-def test_invalid_configuration_inside_the_request_fails():
-    data = read_json("request.json")
-    del data["configuration"]["controls"]["model_id"]
+def test_invalid_configuration_inside_the_submission_fails():
+    data = read_json("submission.json")
+    del data["episode"]["configuration"]["controls"]["model_id"]
     with pytest.raises(ValidationError):
-        validate("episode_request", data)
+        validate("submission", data)
+
+
+def test_a_running_result_has_no_report():
+    data = read_json("result.json")
+    data["state"] = "running"
+    data["report"] = None
+    validate("submission_result", data)
+
+
+def test_outcome_time_can_be_null():
+    data = read_json("outcome.json")
+    data["elapsed_s"] = None
+    validate("outcome", data)
 
 
 def test_configuration_hash_ignores_the_key_sequence():
     first = {
         "slots": {"a": {"form": "x", "params": {"p": 1, "q": 2}}, "b": {"form": "y", "params": {}}},
-        "controls": {"agent_harness": "h", "model_id": "m"},
+        "controls": {"agent_harness": "h", "model_id": "m", "reasoning_effort": "r"},
     }
     second = {
-        "controls": {"model_id": "m", "agent_harness": "h"},
+        "controls": {"reasoning_effort": "r", "model_id": "m", "agent_harness": "h"},
         "slots": {"b": {"params": {}, "form": "y"}, "a": {"params": {"q": 2, "p": 1}, "form": "x"}},
     }
     assert list(first) != list(second)
@@ -189,7 +223,7 @@ def test_configuration_hash_ignores_the_key_sequence():
 
 
 def test_configuration_hash_changes_with_the_content():
-    first = read_json("request.json")["configuration"]
+    first = read_json("submission.json")["episode"]["configuration"]
     second = copy.deepcopy(first)
     second["slots"]["selection"]["params"]["token_budget"] = 1000
     assert configuration_hash(first) != configuration_hash(second)

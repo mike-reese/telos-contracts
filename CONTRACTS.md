@@ -1,4 +1,4 @@
-# Telos contracts — version 0.1.0
+# Telos contracts — version 0.2.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full episode. Python: `load_schema(name)`,
@@ -6,26 +6,38 @@ summary. `examples/episode-001/` shows one full episode. Python: `load_schema(na
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
-| `episode_request` | harness → Telos | `request.json` |
-| `configuration` | a part of the request | `request.configuration`. The harness hashes it. |
+| `submission` | harness → Telos | The body of the submit call. `task` is the declarative prompt. `episode` holds the other inputs. |
+| `configuration` | a part of the submission | `episode.configuration`. The harness hashes it. |
+| `submission_receipt` | Telos → harness | The reply to the submit call. |
+| `submission_result` | Telos → harness | The reply to the result call. It holds the `system_report` when the episode has ended. |
 | `observation` | environment → Telos | Telos makes it from one HTTP reply. Trace `output`. |
 | `work_order` | Telos → agent | Trace `output`. |
 | `work_result` | agent → Telos | Trace `output`. |
-| `trace_event` | Telos → harness | One line of `trace.jsonl`. |
-| `system_report` | Telos → harness | `report.json`. It is a report, not a score. |
+| `trace_event` | Telos → harness | One line of the trace. The harness writes `trace.jsonl`. |
+| `system_report` | Telos → harness | Inside the result. The harness writes `report.json`. It is a report, not a score. |
 | `outcome` | environment → harness | `outcome.json`. Telos never sees it. |
 
-## Entry point
+## Entry points
 
-- The harness starts Telos as a process: `telos-run --request <request.json> --out <directory>`.
-- Telos writes `trace.jsonl` and `report.json` into that directory.
-- Exit code 0: the episode ended in a controlled way. Any other code is a crash.
-- The harness gets `outcome.json` from the environment, not from Telos.
-- The harness controls the environment with two calls. Telos must not call `/control`.
+Telos is one system. Its code includes a front for submissions. The prompt enters there, and Telos
+packages the context for the agent. The harness, or a person, submits the prompt.
+
+- The harness starts each server as a process from a checkout: `<command> --host <host> --port <port>`.
+  The server is ready when it accepts a TCP connection. The harness stops the process at the end.
+- Telos, three calls. Telos must not call `/control`.
+  1. Submit: `POST /interface/submissions` with a `submission` body. Reply 201: a `submission_receipt`.
+  2. Result: `GET /interface/submissions/{submission_id}/result`. Reply 200: a `submission_result`.
+     The harness polls it until `state` is `ended`, or until `limits.time_limit_s` has passed.
+  3. Trace: `GET /interface/submissions/{submission_id}/trace`. Reply 200: one `trace_event` for
+     each line, `application/x-ndjson`. The lines that exist at that moment.
+- A process that exits before `ended`, or a time limit that passes, is a crash. The harness gets
+  the trace that exists and the outcome.
+- The environment, two calls. The harness gets `outcome.json` from the environment, not from Telos.
   1. Start: `POST /control/episodes` with the body
      `{"contract_version", "episode_id", "seed", "variant", "difficulty"}`.
-     Reply 201: `{"episode_id", "environment_url"}`. The URL goes into the episode request.
+     Reply 201: `{"episode_id", "environment_url"}`. The URL goes into the submission.
   2. Outcome: `GET /control/episodes/{episode_id}/outcome`. Reply 200: the `outcome` message.
+     The call operates at any time. Before the completion, `completed` is false.
 
 ## Version rule
 
@@ -33,27 +45,25 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. A contract change gets a new version. A result with a different
 contract version is never compared with an old result.
 
+## Changes from 0.1.0
+
+`episode_request` and `telos-run` are gone. `submission`, `submission_receipt`, and
+`submission_result` are new. `controls` has `reasoning_effort`. `outcome` has `incorrect_attempts`
+and `elapsed_s`. The start convention for the two servers is new.
+
 ## Decisions the agent made
 
-1. Each object is closed: an unknown field fails. Each listed field is necessary. Open content is
-   only in `params`, `constraints`, `context`, `result`, `evidence`, `input`, and `output`.
-2. `configuration` has no `contract_version`, because it is a part of the request. Its hash
-   identifies only the forms, the parameters, and the controls.
-3. The model ID is in `model.id` and in `configuration.controls.model_id`, as the brief lists
-   them. The two must be equal. The schema cannot check this. The example test does.
-4. A time is UTC, RFC 3339, with `Z`. A pattern checks it, because `jsonschema` does not check
-   formats without more dependencies.
-5. `caused_by` is the HTTP request: `{method, url, body}`. The `body` can be null.
-6. A `seq` starts at 0 and increases by 1. Observations and trace lines count separately.
-7. When `event` is `observation`, `work_order`, or `work_result`, the `output` is that message.
-   The harness can check this rule with no knowledge of Telos.
-8. Trace `form`: `fixed` for a part that is not measured (retain, result gate, act and observe).
-   The work slot uses the agent harness name. `decided_by` is null when code made the output.
-9. `constraints` is an open object. `done_claim` is true or false. `constraints_broken` is a list
-   of constraint IDs. `difficulty` is an open object. `model_usage` is input and output tokens.
-10. The example slot names and the form name `null_form` are examples only. `SLOTS.md` has no
-    null form for "decide the next work", so the example uses `model`. Fixed parts are not in
-    the configuration.
-11. The start call also sends `episode_id`, because the outcome must contain the same ID.
-12. An installed wheel holds a copy of `schemas/`. A source checkout reads `schemas/` directly.
-    `uv.lock` is committed. Development tools are a `uv` dependency group.
+1. Each object is closed: an unknown field fails. Open content is only in `params`, `constraints`,
+   `context`, `result`, `evidence`, `input`, and `output`.
+2. `configuration` has no `contract_version`. Its hash identifies the forms, the parameters, and
+   the controls, and thus also the reasoning effort.
+3. `model.id` and `configuration.controls.model_id` must be equal. The example test checks this.
+4. A time is UTC, RFC 3339, with `Z`. `caused_by` is `{method, url, body}`. A `seq` starts at 0.
+5. When `event` is `observation`, `work_order`, or `work_result`, the `output` is that message.
+6. Trace `form`: `fixed` for a part that is not measured. `decided_by` is null when code made the output.
+7. `elapsed_s` counts from the first request of the agent to the completion, or to the outcome call
+   when the puzzle is not completed. It is null when the agent made no request.
+8. The submit call gives a receipt at once, and the episode runs after the reply. The harness
+   polls the result. `report.json` and `trace.jsonl` are files that the harness writes.
+9. The example slot names and the form name `null_form` are examples only. The example score
+   0.9302 comes from the environment formula with `T` = 120 s and `P` = 60 s.

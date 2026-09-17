@@ -19,10 +19,12 @@ __all__ = [
     "validate",
 ]
 
-CONTRACT_VERSION = "0.1.0"
+CONTRACT_VERSION = "0.2.0"
 
 SCHEMA_NAMES = (
-    "episode_request",
+    "submission",
+    "submission_receipt",
+    "submission_result",
     "configuration",
     "observation",
     "work_order",

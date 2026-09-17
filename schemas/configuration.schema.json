@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:configuration",
   "title": "Configuration",
-  "description": "A part of the episode request. It names one form for each slot. It has no defaults. The slot names are not fixed in this version.",
+  "description": "A part of the submission. It names one form for each slot. It has no defaults. The slot names are not fixed in this version.",
   "type": "object",
   "properties": {
     "slots": {
@@ -38,11 +38,17 @@
         "model_id": {
           "type": "string",
           "minLength": 1
+        },
+        "reasoning_effort": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The reasoning effort of the model, for example `medium`."
         }
       },
       "required": [
         "agent_harness",
-        "model_id"
+        "model_id",
+        "reasoning_effort"
       ],
       "additionalProperties": false
     }

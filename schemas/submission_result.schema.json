@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:telos-contracts:submission_result",
+  "title": "Submission result",
+  "description": "Telos to the harness. The reply 200 to GET /interface/submissions/{submission_id}/result. While the episode runs, the report is null. When the episode has ended, the report is the system report.",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "const": "0.2.0"
+    },
+    "submission_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "episode_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state": {
+      "enum": [
+        "running",
+        "ended"
+      ]
+    },
+    "report": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "urn:telos-contracts:system_report"
+        }
+      ]
+    }
+  },
+  "required": [
+    "contract_version",
+    "submission_id",
+    "episode_id",
+    "state",
+    "report"
+  ],
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "state": {
+          "const": "running"
+        },
+        "report": {
+          "type": "null"
+        }
+      }
+    },
+    {
+      "properties": {
+        "state": {
+          "const": "ended"
+        },
+        "report": {
+          "type": "object"
+        }
+      }
+    }
+  ]
+}

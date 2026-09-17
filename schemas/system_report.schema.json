@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:system_report",
   "title": "System report",
-  "description": "Telos to the harness, as report.json. It is a report. It is not a score.",
+  "description": "Telos to the harness, inside the submission result. The harness writes it as report.json. It says what Telos believes. It is a report. It is not a score.",
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.1.0"
+      "const": "0.2.0"
     },
     "episode_id": {
       "type": "string",

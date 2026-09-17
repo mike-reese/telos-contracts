@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.1.0"
+      "const": "0.2.0"
     },
     "episode_id": {
       "type": "string",
@@ -34,6 +34,19 @@
       "type": "integer",
       "minimum": 0
     },
+    "incorrect_attempts": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "The count of attempts that were not correct."
+    },
+    "elapsed_s": {
+      "type": [
+        "number",
+        "null"
+      ],
+      "minimum": 0,
+      "description": "The time in seconds from the first request of the agent to the completion. When the puzzle is not completed: to the moment of the outcome call. Null when the agent made no request."
+    },
     "constraints_broken": {
       "type": "array",
       "items": {
@@ -55,6 +68,8 @@
     "completed",
     "stages_completed",
     "attempts_used",
+    "incorrect_attempts",
+    "elapsed_s",
     "constraints_broken",
     "score"
   ],
