@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:telos-contracts:outcome",
+  "title": "Outcome",
+  "description": "The environment to the harness, as outcome.json. Only the environment writes it. Telos never sees it.",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "const": "0.1.0"
+    },
+    "episode_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "environment_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "variant": {
+      "type": "string",
+      "minLength": 1
+    },
+    "seed": {
+      "type": "integer"
+    },
+    "completed": {
+      "type": "boolean"
+    },
+    "stages_completed": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "attempts_used": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "constraints_broken": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "The IDs of the answer key constraints that the system broke."
+    },
+    "score": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "contract_version",
+    "episode_id",
+    "environment_version",
+    "variant",
+    "seed",
+    "completed",
+    "stages_completed",
+    "attempts_used",
+    "constraints_broken",
+    "score"
+  ],
+  "additionalProperties": false
+}

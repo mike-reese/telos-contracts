@@ -1,0 +1,12 @@
+{
+  "contract_version": "0.1.0",
+  "episode_id": "episode-001",
+  "environment_version": "0.0.0-example",
+  "variant": "word-on-page",
+  "seed": 1,
+  "completed": true,
+  "stages_completed": 1,
+  "attempts_used": 1,
+  "constraints_broken": [],
+  "score": 1.0
+}

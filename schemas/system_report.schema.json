@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:telos-contracts:system_report",
+  "title": "System report",
+  "description": "Telos to the harness, as report.json. It is a report. It is not a score.",
+  "type": "object",
+  "properties": {
+    "contract_version": {
+      "const": "0.1.0"
+    },
+    "episode_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "status": {
+      "enum": [
+        "completed",
+        "stopped",
+        "failed"
+      ]
+    },
+    "stop_reason": {
+      "type": "string",
+      "minLength": 1
+    },
+    "submissions_used": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "required": [
+    "contract_version",
+    "episode_id",
+    "status",
+    "stop_reason",
+    "submissions_used"
+  ],
+  "additionalProperties": false
+}

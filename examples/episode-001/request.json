@@ -1,0 +1,52 @@
+{
+  "contract_version": "0.1.0",
+  "episode_id": "episode-001",
+  "task": "Solve the puzzle at http://environment:8080/.",
+  "environment_url": "http://environment:8080",
+  "configuration": {
+    "slots": {
+      "interpret": {
+        "form": "null_form",
+        "params": {}
+      },
+      "truth_derivation": {
+        "form": "null_form",
+        "params": {}
+      },
+      "decide_next_work": {
+        "form": "model",
+        "params": {}
+      },
+      "retrieval": {
+        "form": "null_form",
+        "params": {}
+      },
+      "selection": {
+        "form": "null_form",
+        "params": {
+          "token_budget": 2000
+        }
+      },
+      "context_shape": {
+        "form": "null_form",
+        "params": {}
+      }
+    },
+    "controls": {
+      "agent_harness": "example-agent",
+      "model_id": "example-model-2026-01-01"
+    }
+  },
+  "model": {
+    "id": "example-model-2026-01-01",
+    "endpoint": "http://model-proxy:9000/v1"
+  },
+  "seed": 1,
+  "start_state": "empty",
+  "limits": {
+    "submission_budget": 3,
+    "confidence_threshold": 0.9,
+    "time_limit_s": 600,
+    "spending_limit_usd": 1.0
+  }
+}

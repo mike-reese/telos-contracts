@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:telos-contracts:configuration",
+  "title": "Configuration",
+  "description": "A part of the episode request. It names one form for each slot. It has no defaults. The slot names are not fixed in this version.",
+  "type": "object",
+  "properties": {
+    "slots": {
+      "type": "object",
+      "description": "A map from slot name to form and parameters.",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "form": {
+            "type": "string",
+            "minLength": 1
+          },
+          "params": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "form",
+          "params"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "controls": {
+      "type": "object",
+      "description": "Declared controls. They are not slot forms.",
+      "properties": {
+        "agent_harness": {
+          "type": "string",
+          "minLength": 1
+        },
+        "model_id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "agent_harness",
+        "model_id"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "slots",
+    "controls"
+  ],
+  "additionalProperties": false
+}
