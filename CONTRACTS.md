@@ -1,58 +1,82 @@
-# Telos contracts — version 0.4.0
+# Telos contracts — version 0.4.0, moving to 0.5.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
-summary. `examples/episode-001/` shows one full episode. `examples/catalogs/` shows one catalog of
-each kind. Python: `load_schema(name)`, `validate(name, data)`, `validate_catalog(data)`,
+summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
+catalog of each kind. Python: `load_schema(name)`, `validate(name, data)`, `validate_catalog(data)`,
 `configuration_hash(configuration)`, and `examples_dir()` in the package `telos_contracts`.
+
+This page says what the contract is under brief B12 (`telos-program/briefs/B12-container-run.md`).
+The schemas, the examples, and `conform` at the tag `v0.4.0` still hold the process form of the
+contract. B12 step 2 removes the act slot and the gate from the schemas, and step 3 adds the image
+contract. The tag `v0.5.0` is made after step 3.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
-| `submission` | harness → Telos | The body of the submit call. `task` is the declarative prompt. `episode` holds the other inputs. |
-| `configuration` | a part of the submission | `episode.configuration`. The harness hashes it. |
+| `submission` | harness → Telos | The body of the submit call: `task`, the declarative prompt, and `key`, an opaque key the harness gives the prompt. |
+| `configuration` | harness → Telos | The configuration file of the Telos container, written from `TELOS_CONFIG` at start: the slots, the controls, `start_state`, and `limits`. The harness hashes it. |
 | `submission_receipt` | Telos → harness | The reply to the submit call. |
-| `submission_result` | Telos → harness | The reply to the result call. It holds the `system_report` when the episode has ended. |
-| `observation` | environment → Telos | Telos makes it from one HTTP reply. Trace `output`. |
+| `submission_result` | Telos → harness | The reply to the result call. It holds the `system_report` when the loop has ended. |
 | `work_order` | Telos → agent | Trace `output`. |
-| `work_result` | agent → Telos | Trace `output`. |
-| `trace_event` | Telos → harness | One line of `trace.jsonl`. Telos writes the file in the telemetry directory. |
+| `work_result` | agent → Telos | Trace `output`. Its `new_observations` hold what the agent saw. |
+| `trace_event` | Telos → harness | One line of `trace.jsonl`. Telos writes the file in its telemetry directory. Each line names the `key` of the prompt. |
 | `system_report` | Telos → harness | Inside the result. The harness writes `report.json`. It is a report, not a score. |
-| `outcome` | environment → harness | `outcome.json`. Telos never sees it. It holds the `answer_key`. |
+| `outcome` | environment → harness | `outcome.json` in the environment's telemetry directory. Telos never sees it. It holds the `answer_key`, the score, and the attempts. |
+| `environment_trace_event` | environment → harness | One line of the environment's `trace.jsonl`: `arm_id`, `seq`, `time`, the request method and path, the status, and open content. |
 | `system_catalog` | system → harness | The output of `<command> catalog` of a system. The slots, the forms, the params, the controls. |
 | `environment_catalog` | environment → harness | The output of `<command> catalog` of an environment. The variants and the difficulty params. |
+
+Telos never receives a count of attempts, a budget, or a rule about attempts. Attempts are the
+environment's own telemetry, recorded in `outcome` only. `limits` holds `confidence_threshold`,
+`time_limit_s`, and `spending_limit_usd`.
 
 ## Entry points
 
 Telos is one system. Its code includes a front for submissions. The prompt enters there, and Telos
-packages the context for the agent. The harness, or a person, submits the prompt.
+packages the context for the agent. The agent acts on the environment as it chooses. Telos sends no
+request to the environment.
 
-- The harness starts each server as a process from a checkout: `<command> --host <host> --port <port>`.
-  The server is ready when it accepts a TCP connection. The harness stops the process at the end.
-- Telos gets a third flag: `--telemetry-dir <directory>`. The directory exists and is empty. Telos
-  appends each `trace_event` to `<directory>/trace.jsonl` as one line, at the moment the event
-  happens, flushed at once. The harness reads the file at the end of the run, also after a crash.
-- Telos gets a fourth flag: `--workspace-dir <directory>`. The directory exists and is empty. Telos
-  gives it to the inner-loop agent as its workspace, and writes nothing else there. The harness
-  reads the directory at the end of the run and never changes it. The run keeps it.
-- Telos, three calls. Telos must not call `/control`.
+Each system is an image. For each arm the harness launches one container of each. A startup script
+in the container runs once, reads the variables, configures the system, and starts it. The system
+itself reads no variable.
+
+**The Telos container.** It reads `ARM_ID`, `TELOS_COMMIT`, `TELOS_CONFIG` (the configuration as
+JSON), `TELEMETRY_DIR`, and `ENVIRONMENT_URL` (`http://localhost:8000`). The script writes
+`TELOS_CONFIG` to a file, read-only, owned by root, and starts `telos-core --config <file>` as an
+unprivileged user. Telos reads the file once, at start. The harness copies the host's `~/.codex`
+into the container before start; the image holds no credential and no git remote.
+
+- Telos appends each `trace_event` to `<TELEMETRY_DIR>/trace.jsonl` as one line, at the moment the
+  event happens, flushed at once. The harness reads the file at the end of the arm, also after a
+  crash.
+- Telos gives `/workspace` to the inner-loop agent, one subdirectory `NNNN` per work order, and
+  writes nothing else there. The harness reads it at the end and never changes it.
+- Three calls, each made by the harness with `docker exec` inside the container. No port is
+  published.
   1. Submit: `POST /interface/submissions` with a `submission` body. Reply 201: a `submission_receipt`.
   2. Result: `GET /interface/submissions/{submission_id}/result`. Reply 200: a `submission_result`.
      The harness polls it until `state` is `ended`, or until `limits.time_limit_s` has passed.
   3. Trace: `GET /interface/submissions/{submission_id}/trace`. Reply 200: one `trace_event` for
-     each line, `application/x-ndjson`. The lines of `trace.jsonl` that exist at that moment. It
-     is a reader of the file, for a live viewer.
-- A process that exits before `ended`, or a time limit that passes, is a crash. The harness reads
+     each line, `application/x-ndjson`. It is a reader of the file, for a live viewer.
+- The front accepts any later prompt the same way. It refuses nothing.
+- A container that exits before `ended`, or a time limit that passes, is a crash. The harness reads
   `trace.jsonl` as it is and gets the outcome.
-- The environment, two calls. The harness gets `outcome.json` from the environment, not from Telos.
-  1. Start: `POST /control/episodes` with the body
-     `{"contract_version", "episode_id", "seed", "variant", "difficulty"}`.
-     Reply 201: `{"episode_id", "environment_url"}`. The URL goes into the submission.
-  2. Outcome: `GET /control/episodes/{episode_id}/outcome`. Reply 200: the `outcome` message.
-     The call operates at any time. Before the completion, `completed` is false. The
-     `answer_key` is filled in every reply, also before the completion.
+
+**The environment container.** It joins the network namespace of the Telos container. It reads
+`ARM_ID`, `ENV_CONFIG` (opaque JSON from its catalog; for the puzzle: variant, seed, difficulty), and
+`TELEMETRY_DIR`. The puzzle starts at process start from `ENV_CONFIG`.
+
+- One listener, port `8000`, the front of the environment. No `/control` route exists. The
+  capture part has no port. A healthcheck on `GET /`.
+- It appends one `environment_trace_event` to `<TELEMETRY_DIR>/trace.jsonl` for each request, as
+  it happens.
+- It writes `<TELEMETRY_DIR>/outcome.json` after each graded request and at stop, so a killed
+  environment still leaves an outcome. The stop (`SIGTERM`) writes the final outcome. The
+  `answer_key` is filled in every outcome. `outcome.arm_id` names the arm.
+- The harness gets the outcome from the file, never from Telos.
 
 ## The catalog command
 
-The catalog command is a convention, like the start flags.
+The catalog command is a convention, like the variables.
 
 - `<command> catalog` prints one JSON document on stdout and exits 0. It starts no server and
   calls no model. A system prints a `system_catalog`. An environment prints an
@@ -70,18 +94,18 @@ The catalog command is a convention, like the start flags.
 
 ## The conformance test
 
-`telos-contracts conform` is the test that a repository can be mounted by the harness. It runs
-from the package, calls no model, and needs no credential.
+`telos-contracts conform` is the test that an image can be mounted by the harness. It runs from
+the package, calls no model, and needs no credential.
 
-- `telos-contracts conform system --command "<cmd>" [--cwd <checkout>] [--timeout <s>]`
-- `telos-contracts conform environment --command "<cmd>" [--cwd <checkout>]`
+- `telos-contracts conform system --image <image> [--timeout <s>]`
+- `telos-contracts conform environment --image <image>`
 
-`--command` is one quoted string: the command and its flags. `conform` appends `catalog` or the
-start flags to it. The exit code is 0 when each check passes. Otherwise it is 1, with one line for
-each check that failed. A system or an environment that fails the test is not mountable. The
-package holds two stubs, `python -m telos_contracts.stubs.system` and
-`python -m telos_contracts.stubs.environment`, and the test of the package runs `conform` against
-them. That is the self-test of the conformance test.
+`conform` launches the image with the variables of its contract, runs the checks, and stops the
+container. The exit code is 0 when each check passes. Otherwise it is 1, with one line for each
+check that failed. A system or an environment that fails the test is not mountable. The package
+holds two stubs, `telos_contracts.stubs.system` and `telos_contracts.stubs.environment`, built as
+images, and the test of the package runs `conform` against them. That is the self-test of the
+conformance test. `conform system` runs the system against the environment stub.
 
 ### Requirements for a mountable system
 
@@ -89,23 +113,25 @@ Each item names the `conform system` check that tests it.
 
 1. `<command> catalog` exits 0 (`catalog-command`) and prints one JSON document (`catalog-json`).
 2. The document validates as a `system_catalog` under `validate_catalog` (`catalog-valid`).
-3. The system starts with the four flags `--host`, `--port`, `--telemetry-dir`, and
-   `--workspace-dir`, and accepts a TCP connection within 10 s (`system-starts`).
-4. The system accepts the workspace directory and stays up after the start (`workspace-dir`).
-5. `POST /interface/submissions` with the example submission, `null_form` in every slot and the
-   standard controls from the catalog, replies 201 (`submit-call`).
-6. The reply is a `submission_receipt` (`receipt-valid`) for the submitted episode (`receipt-id`).
+3. The image starts with the five variables, the startup script writes the configuration file
+   read-only, and the front accepts a TCP connection inside the container within 10 s
+   (`system-starts`).
+4. The system reads no variable and stays up after the start (`config-file`).
+5. `POST /interface/submissions` with the example submission, with `null_form` in every slot and
+   the standard controls from the catalog in the configuration file, replies 201 (`submit-call`).
+6. The reply is a `submission_receipt` (`receipt-valid`) for the submitted key (`receipt-id`).
 7. Each result call replies 200 (`result-call`) with a `submission_result` (`result-valid`).
-8. The process stays alive until the result is `ended` (`alive`), and the result is `ended`
+8. The container stays alive until the result is `ended` (`alive`), and the result is `ended`
    before the timeout (`ended`).
 9. The report inside the ended result is a `system_report` (`report-valid`) for the submitted
-   episode (`report-id`), and its status is not `failed` (`report-status`).
+   key (`report-id`), and its status is not `failed` (`report-status`).
 10. `trace.jsonl` exists in the telemetry directory (`trace-file`).
-11. Each line of the file is a `trace_event` (`trace-lines`), each embedded `observation`,
-    `work_order`, and `work_result` validates (`trace-messages`), the `seq` values are 0, 1, 2,
-    ... in order (`trace-seq`), and each line names the submitted episode (`trace-id`).
+11. Each line of the file is a `trace_event` (`trace-lines`), each embedded `work_order` and
+    `work_result` validates (`trace-messages`), the `seq` values are 0, 1, 2, ... in order
+    (`trace-seq`), and each line names the submitted key (`trace-id`).
 12. The trace call replies 200 with `application/x-ndjson` (`trace-call`) and gives the lines of
     `trace.jsonl` (`trace-call-lines`).
+13. A second submission is accepted the same way (`second-submit`).
 
 The check `environment-stub-starts` is the stub of the test itself, not a requirement.
 
@@ -115,23 +141,32 @@ Each item names the `conform environment` check that tests it.
 
 1. `<command> catalog` exits 0 (`catalog-command`) and prints one JSON document (`catalog-json`).
 2. The document validates as an `environment_catalog` under `validate_catalog` (`catalog-valid`).
-3. The environment starts with `--host` and `--port` and accepts a TCP connection within 10 s
-   (`environment-starts`).
-4. `POST /control/episodes` with the first variant and the difficulty examples replies 201
-   (`start-call`) with `{episode_id, environment_url}` for that episode (`start-reply`).
-5. The outcome call replies 200 (`outcome-call`) with an `outcome` (`outcome-valid`) for that
-   episode (`outcome-id`), before any agent request.
-6. In that outcome, `answer_key` is not null (`outcome-answer-key`) and `elapsed_s` is null
-   (`outcome-elapsed-null`).
-7. `GET <environment_url>` replies 200 (`environment-url`).
-8. After that request, the outcome call still replies 200 with a valid `outcome` for that
-   episode (`outcome-after-call`, `outcome-after-valid`, `outcome-after-id`).
+3. The image starts with the three variables, `ENV_CONFIG` as the first variant and the
+   difficulty examples, and the healthcheck passes within 10 s (`environment-starts`).
+4. `GET /` on port `8000` replies 200 (`environment-url`). `GET /control/` replies 404
+   (`no-control`).
+5. After that request, `trace.jsonl` in the telemetry directory holds one
+   `environment_trace_event` per request, `seq` in order, each naming the arm (`trace-file`,
+   `trace-lines`, `trace-seq`, `trace-id`).
+6. After the stop, `outcome.json` exists (`outcome-file`), validates as an `outcome`
+   (`outcome-valid`) for the arm (`outcome-id`), and `answer_key` is not null
+   (`outcome-answer-key`).
 
 ## Version rule
 
 One version number applies to the full set. Each message has a `contract_version` field, and a
 different value fails validation. A contract change gets a new version. A result with a different
 contract version is never compared with an old result.
+
+## Changes to 0.5.0 (B12 steps 2 and 3)
+
+Step 2: `observation` is removed as a schema and as an embedded trace message. `submission_budget`
+leaves `limits`. `submissions_used` leaves `system_report`. The example `submissions_allowed`
+leaves `work_order.constraints`. `outcome` keeps `attempts_used` and `incorrect_attempts`; they are
+the one record of attempts. Step 3: `submission` becomes `{task, key}`; `configuration` becomes the
+schema of the configuration file, with `start_state` and `limits`; `episode_id` becomes `key` in
+the messages of Telos and `arm_id` in the outcome; `environment_trace_event` is new; `conform`
+launches images with the variables; the examples gain the two telemetry directories.
 
 ## Changes from 0.3.0
 
@@ -159,14 +194,14 @@ and `elapsed_s`. The start convention for the two servers is new.
 2. `configuration` has no `contract_version`. Its hash identifies the forms, the parameters, and
    the controls, and thus also the reasoning effort.
 3. `model.id` and `configuration.controls.model_id` must be equal. The example test checks this.
-4. A time is UTC, RFC 3339, with `Z`. `caused_by` is `{method, url, body}`. A `seq` starts at 0.
-5. When `event` is `observation`, `work_order`, or `work_result`, the `output` is that message.
+4. A time is UTC, RFC 3339, with `Z`. A `seq` starts at 0.
+5. When `event` is `work_order` or `work_result`, the `output` is that message.
 6. Trace `form`: `fixed` for a part that is not measured. `decided_by` is null when code made the output.
-7. `elapsed_s` counts from the first request of the agent to the completion, or to the outcome call
-   when the puzzle is not completed. It is null when the agent made no request.
-8. The submit call gives a receipt at once, and the episode runs after the reply. The harness
-   polls the result. `report.json` is a file that the harness writes. `trace.jsonl` is a file
-   that Telos writes (0.3.0).
+7. `elapsed_s` counts from the first request of the agent to the completion, or to the stop when
+   the puzzle is not completed. It is null when the agent made no request.
+8. The submit call gives a receipt at once, and the loop runs after the reply. The harness polls
+   the result. `report.json` is a file that the harness writes. `trace.jsonl` is a file that
+   Telos writes (0.3.0).
 9. The example slot names and the form name `null_form` are examples only. The example score
    0.9302 comes from the environment formula with `T` = 120 s and `P` = 60 s.
 10. The catalog is two schemas, not one. A system and an environment have different shapes, and
@@ -175,13 +210,13 @@ and `elapsed_s`. The start convention for the two servers is new.
     to it. So a difficulty param has the shape of a form param by construction (0.4.0).
 12. `validate_catalog` also rejects two slots, two variants, or two params of one name. The brief
     did not ask for it. A duplicate name would make the launch form ambiguous (0.4.0).
-13. The environment stub takes the two flags of the environment contract, not four. The fourth
-    flag is a system flag. `conform environment` starts the environment with two flags (0.4.0).
-14. `conform system` also checks the trace call, the report status, and the episode ids. A system
-    whose null-form run reports `failed` is not mountable (0.4.0).
-15. `conform environment` makes the outcome call before the `GET` to the environment URL. The
-    `GET` is a request outside `/control`, so it can start the clock of `elapsed_s` (0.4.0).
-16. `--command` of `conform` is one quoted string, split with shell rules. A list form cannot
-    hold a flag such as `-m` (0.4.0).
+13. The environment contract has three variables and the system contract five. `conform` passes
+    each set as the contract says (0.5.0, planned).
+14. `conform system` also checks the trace call, the report status, and the key. A system whose
+    null-form run reports `failed` is not mountable (0.4.0).
+15. `conform environment` reads the outcome from the file after the stop. There is no outcome
+    call (0.5.0, planned).
+16. `--image` of `conform` is one image name. The old `--command` form is gone with the process
+    contract (0.5.0, planned).
 17. The stubs stay in the harness until B7 moves the harness to 0.4.0. This brief changes no
     other repository (0.4.0).
