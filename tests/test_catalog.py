@@ -1,0 +1,156 @@
+from __future__ import annotations
+
+import copy
+import json
+
+import pytest
+from jsonschema import ValidationError
+
+from telos_contracts import CatalogError, examples_dir, validate, validate_catalog
+
+
+def system() -> dict:
+    return json.loads((examples_dir() / "catalogs" / "system.json").read_text(encoding="utf-8"))
+
+
+def environment() -> dict:
+    path = examples_dir() / "catalogs" / "environment.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def slot(catalog: dict, name: str) -> dict:
+    return next(s for s in catalog["slots"] if s["name"] == name)
+
+
+def test_the_example_catalogs_validate():
+    assert validate_catalog(system()) == "system_catalog"
+    assert validate_catalog(environment()) == "environment_catalog"
+
+
+def test_the_example_system_catalog_lists_each_slot_of_the_example_submission():
+    path = examples_dir() / "episode-001" / "submission.json"
+    submission = json.loads(path.read_text(encoding="utf-8"))
+    configuration = submission["episode"]["configuration"]
+    assert [s["name"] for s in system()["slots"]] == list(configuration["slots"])
+    for name, choice in configuration["slots"].items():
+        forms = {f["name"]: f for f in slot(system(), name)["forms"]}
+        assert choice["form"] in forms
+        assert forms[choice["form"]]["standard"]
+        params = {p["name"]: p["example"] for p in forms[choice["form"]]["params"]}
+        assert choice["params"] == params
+    for name, value in configuration["controls"].items():
+        assert system()["controls"][name][0]["name"] == value
+
+
+def test_each_example_slot_has_null_form_and_one_more_form():
+    for s in system()["slots"]:
+        names = [f["name"] for f in s["forms"]]
+        assert len(names) == 2
+        assert "null_form" in names
+        assert sum(f["standard"] for f in s["forms"]) == 1
+
+
+def test_exactly_one_example_form_has_a_param():
+    forms = [f for s in system()["slots"] for f in s["forms"] if f["params"]]
+    assert len(forms) == 1
+    assert len(forms[0]["params"]) == 1
+
+
+def test_the_example_environment_catalog_has_two_variants_and_one_difficulty_param():
+    assert len(environment()["variants"]) == 2
+    assert len(environment()["difficulty"]) == 1
+
+
+def test_two_standard_forms_in_one_slot_fail():
+    catalog = system()
+    for form in slot(catalog, "interpret")["forms"]:
+        form["standard"] = True
+    with pytest.raises(CatalogError, match="2 standard forms"):
+        validate_catalog(catalog)
+
+
+def test_no_standard_form_fails():
+    catalog = system()
+    for form in slot(catalog, "interpret")["forms"]:
+        form["standard"] = False
+    with pytest.raises(CatalogError, match="0 standard forms"):
+        validate_catalog(catalog)
+
+
+def test_no_null_form_fails():
+    catalog = system()
+    for form in slot(catalog, "retrieval")["forms"]:
+        if form["name"] == "null_form":
+            form["name"] = "empty"
+    with pytest.raises(CatalogError, match="null_form"):
+        validate_catalog(catalog)
+
+
+def test_two_forms_of_one_name_fail():
+    catalog = system()
+    forms = slot(catalog, "retrieval")["forms"]
+    forms.append(copy.deepcopy(forms[1]))
+    with pytest.raises(CatalogError, match="two forms have the name"):
+        validate_catalog(catalog)
+
+
+@pytest.mark.parametrize(
+    ("type_name", "example"),
+    [("integer", "2000"), ("integer", 2.5), ("integer", True), ("string", 1), ("number", "1")],
+)
+def test_an_example_of_the_wrong_type_fails(type_name, example):
+    catalog = system()
+    param = slot(catalog, "selection")["forms"][0]["params"][0]
+    param["type"] = type_name
+    param["example"] = example
+    with pytest.raises(CatalogError, match="is not"):
+        validate_catalog(catalog)
+
+
+@pytest.mark.parametrize(
+    ("type_name", "example"),
+    [("integer", 7), ("number", 7), ("number", 7.5), ("string", "x"), ("boolean", False)],
+)
+def test_an_example_of_the_declared_type_passes(type_name, example):
+    catalog = system()
+    param = slot(catalog, "selection")["forms"][0]["params"][0]
+    param["type"] = type_name
+    param["example"] = example
+    validate_catalog(catalog)
+
+
+def test_a_difficulty_example_of_the_wrong_type_fails():
+    catalog = environment()
+    catalog["difficulty"][0]["example"] = "one"
+    with pytest.raises(CatalogError, match="is not integer"):
+        validate_catalog(catalog)
+
+
+def test_two_variants_of_one_name_fail():
+    catalog = environment()
+    catalog["variants"][1]["name"] = catalog["variants"][0]["name"]
+    with pytest.raises(CatalogError, match="two variants"):
+        validate_catalog(catalog)
+
+
+def test_two_slots_of_one_name_fail():
+    catalog = system()
+    catalog["slots"][1]["name"] = catalog["slots"][0]["name"]
+    with pytest.raises(CatalogError, match="two slots"):
+        validate_catalog(catalog)
+
+
+def test_a_schema_error_is_a_validation_error():
+    catalog = system()
+    del catalog["controls"]["model_id"]
+    with pytest.raises(ValidationError):
+        validate_catalog(catalog)
+
+
+def test_the_difficulty_param_has_the_shape_of_a_form_param():
+    # The environment schema refers to the param definition of the system schema.
+    catalog = environment()
+    catalog["difficulty"][0]["type"] = "list"
+    with pytest.raises(ValidationError) as error:
+        validate("environment_catalog", catalog)
+    assert error.value.validator == "enum"

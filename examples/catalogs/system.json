@@ -1,0 +1,150 @@
+{
+  "contract_version": "0.4.0",
+  "system_name": "example-system",
+  "system_version": "0.0.0-example",
+  "slots": [
+    {
+      "name": "interpret",
+      "description": "Turns one observation into records.",
+      "forms": [
+        {
+          "name": "null_form",
+          "description": "The null form: the control arm, with no model call.",
+          "standard": true,
+          "params": []
+        },
+        {
+          "name": "extract",
+          "description": "A model call turns the page into structured records.",
+          "standard": false,
+          "params": []
+        }
+      ]
+    },
+    {
+      "name": "truth_derivation",
+      "description": "Derives the Truth from the Knowledge.",
+      "forms": [
+        {
+          "name": "null_form",
+          "description": "The null form: the control arm, with no model call.",
+          "standard": true,
+          "params": []
+        },
+        {
+          "name": "bayesian",
+          "description": "A model call proposes statements, and a Bayesian update keeps the confident ones.",
+          "standard": false,
+          "params": []
+        }
+      ]
+    },
+    {
+      "name": "decide_next_work",
+      "description": "Decides the next work order from the Truth.",
+      "forms": [
+        {
+          "name": "null_form",
+          "description": "The null form: the control arm, with no model call.",
+          "standard": false,
+          "params": []
+        },
+        {
+          "name": "model",
+          "description": "A model call writes the work order.",
+          "standard": true,
+          "params": []
+        }
+      ]
+    },
+    {
+      "name": "retrieval",
+      "description": "Finds the records that the work order needs.",
+      "forms": [
+        {
+          "name": "null_form",
+          "description": "The null form: the control arm, with no model call.",
+          "standard": true,
+          "params": []
+        },
+        {
+          "name": "embedding",
+          "description": "An embedding search over the records.",
+          "standard": false,
+          "params": []
+        }
+      ]
+    },
+    {
+      "name": "selection",
+      "description": "Chooses which records fit the token budget.",
+      "forms": [
+        {
+          "name": "null_form",
+          "description": "The null form: the control arm, with no model call.",
+          "standard": true,
+          "params": [
+            {
+              "name": "token_budget",
+              "type": "integer",
+              "description": "The most tokens the selected records can use.",
+              "example": 2000
+            }
+          ]
+        },
+        {
+          "name": "ranked",
+          "description": "A model call ranks the records before the cut.",
+          "standard": false,
+          "params": []
+        }
+      ]
+    },
+    {
+      "name": "context_shape",
+      "description": "Shapes the context payload of the work order.",
+      "forms": [
+        {
+          "name": "null_form",
+          "description": "The null form: the control arm, with no model call.",
+          "standard": true,
+          "params": []
+        },
+        {
+          "name": "outline",
+          "description": "A model call writes an outline before the records.",
+          "standard": false,
+          "params": []
+        }
+      ]
+    }
+  ],
+  "controls": {
+    "agent_harness": [
+      {
+        "name": "example-agent",
+        "description": "The example inner-loop agent."
+      }
+    ],
+    "model_id": [
+      {
+        "name": "example-model-2026-01-01",
+        "description": "The example model."
+      }
+    ],
+    "reasoning_effort": [
+      {
+        "name": "medium",
+        "description": "The standard reasoning effort."
+      },
+      {
+        "name": "low",
+        "description": "Less reasoning, faster."
+      },
+      {
+        "name": "high",
+        "description": "More reasoning, slower."
+      }
+    ]
+  }
+}

@@ -17,6 +17,7 @@ from telos_contracts import (
 
 ROOT = Path(__file__).resolve().parents[1]
 EPISODE = ROOT / "examples" / "episode-001"
+CATALOGS = ROOT / "examples" / "catalogs"
 EMBEDDED = ("observation", "work_order", "work_result")
 
 
@@ -48,6 +49,10 @@ def valid_example(name: str) -> dict:
         return read_json("report.json")
     if name == "outcome":
         return read_json("outcome.json")
+    if name == "system_catalog":
+        return json.loads((CATALOGS / "system.json").read_text(encoding="utf-8"))
+    if name == "environment_catalog":
+        return json.loads((CATALOGS / "environment.json").read_text(encoding="utf-8"))
     return embedded(name)[0]
 
 
@@ -163,6 +168,8 @@ INVALID = {
     "trace_event": (_put(["loop"], "middle"), "enum"),
     "system_report": (_put(["status"], "scored"), "enum"),
     "outcome": (_put(["report"], {}), "additionalProperties"),
+    "system_catalog": (_put(["slots", 4, "forms", 0, "params", 0, "type"], "list"), "enum"),
+    "environment_catalog": (_remove(["variants"]), "required"),
 }
 
 
@@ -208,6 +215,21 @@ def test_outcome_time_can_be_null():
     validate("outcome", data)
 
 
+def test_outcome_with_no_answer_key_fails():
+    data = read_json("outcome.json")
+    del data["answer_key"]
+    with pytest.raises(ValidationError) as error:
+        validate("outcome", data)
+    assert error.value.validator == "required"
+
+
+def test_outcome_answer_key_is_open_content():
+    for value in (None, "lantern", 3, ["a", "b"], {"stage": 1}):
+        data = read_json("outcome.json")
+        data["answer_key"] = value
+        validate("outcome", data)
+
+
 def test_configuration_hash_ignores_the_key_sequence():
     first = {
         "slots": {"a": {"form": "x", "params": {"p": 1, "q": 2}}, "b": {"form": "y", "params": {}}},
@@ -227,6 +249,13 @@ def test_configuration_hash_changes_with_the_content():
     second = copy.deepcopy(first)
     second["slots"]["selection"]["params"]["token_budget"] = 1000
     assert configuration_hash(first) != configuration_hash(second)
+
+
+def test_example_configuration_hash_is_its_value_under_0_3_0():
+    # The hash has no version in it. A version bump must not change it.
+    expected = "b58a42ce9b509ea57d7c071d3b34066e029d8053c89d476e72c4029ddb80c032"
+    configuration = read_json("submission.json")["episode"]["configuration"]
+    assert configuration_hash(configuration) == expected
 
 
 def test_configuration_hash_is_the_sha256_of_the_canonical_json():

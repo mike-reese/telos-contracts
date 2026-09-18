@@ -1,0 +1,23 @@
+{
+  "contract_version": "0.4.0",
+  "environment_name": "example-environment",
+  "environment_version": "0.0.0-example",
+  "variants": [
+    {
+      "name": "word-on-page",
+      "description": "One page shows one word, and the form takes it."
+    },
+    {
+      "name": "word-behind-link",
+      "description": "The word is on a second page behind one link."
+    }
+  ],
+  "difficulty": [
+    {
+      "name": "stages",
+      "type": "integer",
+      "description": "The count of stages before the completion.",
+      "example": 1
+    }
+  ]
+}

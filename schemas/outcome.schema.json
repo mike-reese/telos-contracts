@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.3.0"
+      "const": "0.4.0"
     },
     "episode_id": {
       "type": "string",
@@ -55,6 +55,9 @@
       },
       "description": "The IDs of the answer key constraints that the system broke."
     },
+    "answer_key": {
+      "description": "Open content. Any JSON. The correct answer of the puzzle. The environment fills it in every outcome reply, also before completion. Telos never sees it."
+    },
     "score": {
       "type": "number"
     }
@@ -71,6 +74,7 @@
     "incorrect_attempts",
     "elapsed_s",
     "constraints_broken",
+    "answer_key",
     "score"
   ],
   "additionalProperties": false
