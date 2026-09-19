@@ -22,14 +22,13 @@ __all__ = [
     "validate_catalog",
 ]
 
-CONTRACT_VERSION = "0.4.0"
+CONTRACT_VERSION = "0.5.0"
 
 SCHEMA_NAMES = (
     "submission",
     "submission_receipt",
     "submission_result",
     "configuration",
-    "observation",
     "work_order",
     "work_result",
     "trace_event",

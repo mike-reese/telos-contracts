@@ -18,7 +18,7 @@ from telos_contracts import (
 ROOT = Path(__file__).resolve().parents[1]
 EPISODE = ROOT / "examples" / "episode-001"
 CATALOGS = ROOT / "examples" / "catalogs"
-EMBEDDED = ("observation", "work_order", "work_result")
+EMBEDDED = ("work_order", "work_result")
 
 
 def read_json(name: str) -> dict:
@@ -162,7 +162,6 @@ INVALID = {
     "submission_receipt": (_put(["submission_id"], ""), "minLength"),
     "submission_result": (_put(["state"], "running"), "oneOf"),
     "configuration": (_remove(["slots", "interpret", "params"]), "required"),
-    "observation": (_put(["status"], "200"), "type"),
     "work_order": (_put(["confidence"], 1.5), "maximum"),
     "work_result": (_put(["done_claim"], "yes"), "type"),
     "trace_event": (_put(["loop"], "middle"), "enum"),

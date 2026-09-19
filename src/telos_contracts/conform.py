@@ -23,7 +23,7 @@ from jsonschema import ValidationError
 
 from telos_contracts import CONTRACT_VERSION, CatalogError, examples_dir, validate, validate_catalog
 
-EMBEDDED = ("observation", "work_order", "work_result")
+EMBEDDED = ("work_order", "work_result")
 START_TIMEOUT_S = 10.0
 POLL_INTERVAL_S = 0.2
 

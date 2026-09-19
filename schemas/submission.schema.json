@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.4.0"
+      "const": "0.5.0"
     },
     "task": {
       "type": "string",
@@ -59,10 +59,6 @@
         "limits": {
           "type": "object",
           "properties": {
-            "submission_budget": {
-              "type": "integer",
-              "minimum": 0
-            },
             "confidence_threshold": {
               "type": "number",
               "minimum": 0,
@@ -78,12 +74,12 @@
             }
           },
           "required": [
-            "submission_budget",
             "confidence_threshold",
             "time_limit_s",
             "spending_limit_usd"
           ],
-          "additionalProperties": false
+          "additionalProperties": false,
+          "description": "The limits of the loop. Telos gets no budget of attempts; attempts are the environment's own telemetry."
         }
       },
       "required": [

@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.4.0"
+      "const": "0.5.0"
     },
     "result": {
       "description": "Open content. Any JSON."
@@ -18,9 +18,9 @@
     "new_observations": {
       "type": "array",
       "items": {
-        "$ref": "urn:telos-contracts:observation"
+        "type": "object"
       },
-      "description": "The replies that the agent got from the environment during the work."
+      "description": "What the agent saw during the work: open content for each item, for example the URL and the body of a page."
     },
     "capabilities_built": {
       "type": "array",

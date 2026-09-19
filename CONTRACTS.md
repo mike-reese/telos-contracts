@@ -1,4 +1,4 @@
-# Telos contracts — version 0.4.0, moving to 0.5.0
+# Telos contracts — version 0.5.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -6,9 +6,8 @@ catalog of each kind. Python: `load_schema(name)`, `validate(name, data)`, `vali
 `configuration_hash(configuration)`, and `examples_dir()` in the package `telos_contracts`.
 
 This page says what the contract is under brief B12 (`telos-program/briefs/B12-container-run.md`).
-The schemas, the examples, and `conform` at the tag `v0.4.0` still hold the process form of the
-contract. B12 step 2 removes the act slot and the gate from the schemas, and step 3 adds the image
-contract. The tag `v0.5.0` is made after step 3.
+B12 step 2 removed the act slot and the gate from the schemas (done). Step 3 adds the image
+contract and the variables. The tag `v0.5.0` is made after step 3.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |

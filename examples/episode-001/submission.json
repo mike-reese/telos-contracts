@@ -1,5 +1,5 @@
 {
-  "contract_version": "0.4.0",
+  "contract_version": "0.5.0",
   "task": "Solve the puzzle at http://environment:8080/.",
   "episode": {
     "episode_id": "episode-001",
@@ -46,7 +46,6 @@
     "seed": 1,
     "start_state": "empty",
     "limits": {
-      "submission_budget": 3,
       "confidence_threshold": 0.9,
       "time_limit_s": 600,
       "spending_limit_usd": 1.0
