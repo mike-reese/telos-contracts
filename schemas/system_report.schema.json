@@ -8,9 +8,10 @@
     "contract_version": {
       "const": "0.5.0"
     },
-    "episode_id": {
+    "key": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "The opaque key of the prompt. The harness gives it; Telos reads nothing into it."
     },
     "status": {
       "enum": [
@@ -26,7 +27,7 @@
   },
   "required": [
     "contract_version",
-    "episode_id",
+    "key",
     "status",
     "stop_reason"
   ],

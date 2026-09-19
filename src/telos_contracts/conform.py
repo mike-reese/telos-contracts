@@ -1,31 +1,58 @@
-"""The conformance test: what a mountable system or environment must do.
+"""The conformance test: what a mountable system image or environment image must do.
 
-`conform_system(command, cwd)` and `conform_environment(command, cwd)` each return a list
-of checks. A check is `(name, passed, detail)`. The check names are the items of the two
-requirement lists in `CONTRACTS.md`. No check calls a model.
+`conform_system(image)` and `conform_environment(image)` each return a list of checks. A check
+is `(name, passed, detail)`. The check names are the items of the two requirement lists in
+`CONTRACTS.md`. Each launches the image with the variables of its contract, as the harness
+does, and stops the container at the end. No check calls a model.
 """
 
 from __future__ import annotations
 
 import json
-import socket
+import shutil
 import subprocess
-import sys
 import tempfile
 import time
-import urllib.error
-import urllib.request
+import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from jsonschema import ValidationError
 
-from telos_contracts import CONTRACT_VERSION, CatalogError, examples_dir, validate, validate_catalog
+from telos_contracts import (
+    CONTRACT_VERSION,
+    CatalogError,
+    _package_or_source,
+    examples_dir,
+    validate,
+    validate_catalog,
+)
 
 EMBEDDED = ("work_order", "work_result")
-START_TIMEOUT_S = 10.0
+START_TIMEOUT_S = 30.0
 POLL_INTERVAL_S = 0.2
+FRONT_PORT = 8090
+ENVIRONMENT_PORT = 8000
+CONFIG_PATH = "/etc/telos/config.json"
+PROBE_IMAGE = "python:3.12-slim"
+STUB_IMAGES = {
+    "system": f"telos-contracts-stub-system:{CONTRACT_VERSION}",
+    "environment": f"telos-contracts-stub-environment:{CONTRACT_VERSION}",
+}
+# A small HTTP client that runs in the network namespace of a container. It prints one JSON
+# object: the status (0 when there is no reply) and the body.
+PROBE = """
+import json, sys, urllib.request, urllib.error
+method, url = sys.argv[1], sys.argv[2]
+try:
+    with urllib.request.urlopen(urllib.request.Request(url, method=method), timeout=10) as r:
+        print(json.dumps({"status": r.status, "body": r.read().decode("utf-8", "replace")}))
+except urllib.error.HTTPError as e:
+    print(json.dumps({"status": e.code, "body": e.read().decode("utf-8", "replace")}))
+except Exception as e:
+    print(json.dumps({"status": 0, "body": str(e)}))
+"""
 
 
 class Stop(Exception):
@@ -34,10 +61,11 @@ class Stop(Exception):
 
 @dataclass
 class Checks:
-    """The list of checks, and the processes to stop at the end."""
+    """The list of checks, and the containers and networks to remove at the end."""
 
     items: list[tuple[str, bool, str]] = field(default_factory=list)
-    processes: list[subprocess.Popen] = field(default_factory=list)
+    containers: list[str] = field(default_factory=list)
+    networks: list[str] = field(default_factory=list)
 
     def ok(self, name: str, detail: str = "") -> None:
         self.items.append((name, True, detail))
@@ -63,38 +91,25 @@ class Checks:
     def passed(self) -> bool:
         return all(passed for _, passed, _ in self.items)
 
-    def stop_processes(self) -> None:
-        for process in self.processes:
-            if process.poll() is None:
-                process.terminate()
-                try:
-                    process.wait(timeout=5)
-                except subprocess.TimeoutExpired:
-                    process.kill()
-                    process.wait()
+    def clean_up(self) -> None:
+        for container in self.containers:
+            docker("rm", "-f", container, check=False)
+        for network in self.networks:
+            docker("network", "rm", network, check=False)
 
 
-def free_port() -> int:
-    with socket.socket() as sock:
-        sock.bind(("127.0.0.1", 0))
-        return sock.getsockname()[1]
-
-
-def request(method: str, url: str, body: dict | None = None) -> tuple[int, str, bytes]:
-    """Return the status, the content type, and the body.
-
-    An HTTP error is not an exception. A connection error gives the status 0.
-    """
-    data = None if body is None else json.dumps(body).encode()
-    headers = {} if body is None else {"Content-Type": "application/json"}
-    req = urllib.request.Request(url, data=data, method=method, headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=10) as reply:
-            return reply.status, reply.headers.get("Content-Type", ""), reply.read()
-    except urllib.error.HTTPError as error:
-        return error.code, error.headers.get("Content-Type", ""), error.read()
-    except (urllib.error.URLError, OSError) as error:
-        return 0, "", str(error).encode()
+def docker(*args: str, check: bool = True, timeout: float = 120, stdin: str | None = None) -> str:
+    """Run one docker command and return its stdout."""
+    done = subprocess.run(
+        ["docker", *args],
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        input=stdin,
+    )
+    if check and done.returncode != 0:
+        raise RuntimeError(f"docker {args[0]} failed: {done.stderr.strip()[:300]}")
+    return done.stdout
 
 
 def said(status: int) -> str:
@@ -102,11 +117,11 @@ def said(status: int) -> str:
     return "no reply (connection error)" if status == 0 else str(status)
 
 
-def run_catalog(checks: Checks, command: list[str], cwd: str | None, kind: str) -> dict:
-    """Run `<command> catalog` and return the catalog. The catalog must be of this kind."""
+def run_catalog(checks: Checks, image: str, kind: str) -> dict:
+    """Run `docker run <image> catalog` and return the catalog. The catalog must be of this kind."""
     try:
         done = subprocess.run(
-            [*command, "catalog"], cwd=cwd, capture_output=True, text=True, timeout=60
+            ["docker", "run", "--rm", image, "catalog"], capture_output=True, text=True, timeout=120
         )
     except (OSError, subprocess.TimeoutExpired) as error:
         checks.fail("catalog-command", f"the catalog command did not run: {error}")
@@ -129,91 +144,88 @@ def run_catalog(checks: Checks, command: list[str], cwd: str | None, kind: str) 
     return catalog
 
 
-def start(checks: Checks, name: str, command: list[str], cwd: str | None, port: int) -> None:
-    """Start a server process and wait until it accepts a TCP connection."""
-    try:
-        process = subprocess.Popen(
-            command, cwd=cwd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True
-        )
-    except OSError as error:
-        checks.fail(f"{name}-starts", f"the {name} did not start: {error}")
-    checks.processes.append(process)
+def container_state(container: str) -> tuple[str, str]:
+    """The status of the container and of its healthcheck (empty when it has none)."""
+    out = docker(
+        "inspect", "-f", "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}",
+        container,
+    )  # fmt: skip
+    parts = out.split()
+    return parts[0], parts[1] if len(parts) > 1 else ""
+
+
+def wait_healthy(checks: Checks, name: str, container: str) -> None:
+    """Wait until the healthcheck of the container says healthy."""
     deadline = time.monotonic() + START_TIMEOUT_S
     while time.monotonic() < deadline:
-        if process.poll() is not None:
-            stderr = process.stderr.read().strip().splitlines() if process.stderr else []
-            last = stderr[-1] if stderr else ""
-            checks.fail(
-                f"{name}-starts",
-                f"the {name} exited with code {process.returncode} before it accepted "
-                f"a connection: {last[:200]}",
-            )
-        try:
-            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
-                checks.ok(f"{name}-starts")
-                return
-        except OSError:
-            time.sleep(0.1)
-    checks.fail(f"{name}-starts", f"the {name} accepted no connection in {START_TIMEOUT_S} s")
+        status, health = container_state(container)
+        if status == "exited":
+            logs = docker("logs", "--tail", "5", container, check=False).strip().splitlines()
+            last = logs[-1] if logs else ""
+            checks.fail(f"{name}-starts", f"the {name} exited before it was healthy: {last[:200]}")
+        if status == "running" and not health:
+            checks.fail(f"{name}-starts", f"the {name} image has no HEALTHCHECK")
+        if health == "healthy":
+            checks.ok(f"{name}-starts")
+            return
+        time.sleep(POLL_INTERVAL_S)
+    checks.fail(f"{name}-starts", f"the {name} was not healthy after {START_TIMEOUT_S} s")
 
 
-def start_episode(checks: Checks, base: str, episode_id: str, body: dict) -> dict:
-    status, _, raw = request("POST", f"{base}/control/episodes", body)
-    checks.check("start-call", status == 201, f"the start call replied {said(status)}, not 201")
-    try:
-        reply = json.loads(raw)
-    except json.JSONDecodeError:
-        checks.fail("start-reply", "the start reply is not JSON")
-    checks.check(
-        "start-reply",
-        isinstance(reply, dict)
-        and reply.get("episode_id") == episode_id
-        and isinstance(reply.get("environment_url"), str)
-        and bool(reply.get("environment_url")),
-        f"the start reply is not {{episode_id, environment_url}} for {episode_id}: {raw[:200]!r}",
-    )
-    return reply
+def exec_http(
+    container: str, method: str, url: str, body: dict | None = None
+) -> tuple[int, str, str]:
+    """One HTTP call by `docker exec` with curl inside the container: status, content type, body."""
+    data = None if body is None else json.dumps(body)
+    args = [
+        "exec",
+        "-i",
+        container,
+        "curl",
+        "-s",
+        "-S",
+        "-X",
+        method,
+        "-w",
+        "\n%{http_code}\n%{content_type}",
+    ]
+    if data is not None:
+        args += ["-H", "Content-Type: application/json", "--data-binary", "@-"]
+    args.append(url)
+    done = subprocess.run(["docker", *args], capture_output=True, text=True, timeout=60, input=data)
+    if done.returncode != 0:
+        return 0, "", done.stderr.strip()
+    *body_lines, status, content_type = done.stdout.split("\n")
+    return int(status or 0), content_type, "\n".join(body_lines)
 
 
-def get_outcome(checks: Checks, name: str, base: str, episode_id: str) -> dict:
-    status, _, raw = request("GET", f"{base}/control/episodes/{episode_id}/outcome")
-    checks.check(f"{name}-call", status == 200, f"the outcome call replied {said(status)}, not 200")
-    try:
-        outcome = json.loads(raw)
-    except json.JSONDecodeError:
-        checks.fail(f"{name}-valid", "the outcome is not JSON")
-    checks.valid(f"{name}-valid", "outcome", outcome)
-    checks.check(
-        f"{name}-id",
-        outcome["episode_id"] == episode_id,
-        f"the outcome names {outcome['episode_id']!r}, not {episode_id!r}",
-    )
-    return outcome
+def probe_http(container: str, method: str, url: str) -> tuple[int, str]:
+    """One HTTP call from a probe container in the network namespace of `container`."""
+    out = docker(
+        "run", "--rm", "--network", f"container:{container}", PROBE_IMAGE,
+        "python", "-c", PROBE, method, url,
+    )  # fmt: skip
+    reply = json.loads(out.strip().splitlines()[-1])
+    return reply["status"], reply["body"]
 
 
-def example_submission() -> dict:
-    path = examples_dir() / "episode-001" / "submission.json"
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def submission_from_catalog(catalog: dict, episode_id: str, environment_url: str) -> dict:
-    """The example submission with `null_form` in every slot and the standard controls."""
-    submission = example_submission()
+def example_configuration(catalog: dict) -> dict:
+    """The example configuration with `null_form` in every slot and the standard controls."""
+    path = examples_dir() / "episode-001" / "configuration.json"
+    configuration = json.loads(path.read_text(encoding="utf-8"))
     slots = {}
     for slot in catalog["slots"]:
         null_form = next(form for form in slot["forms"] if form["name"] == "null_form")
         params = {param["name"]: param["example"] for param in null_form["params"]}
         slots[slot["name"]] = {"form": "null_form", "params": params}
     controls = {name: values[0]["name"] for name, values in catalog["controls"].items()}
-    episode = submission["episode"]
-    episode["episode_id"] = episode_id
-    episode["environment_url"] = environment_url
-    episode["configuration"] = {"slots": slots, "controls": controls}
-    episode["model"]["id"] = controls["model_id"]
-    return submission
+    configuration["slots"] = slots
+    configuration["controls"] = controls
+    configuration["model"]["id"] = controls["model_id"]
+    return configuration
 
 
-def check_trace(checks: Checks, lines: list[str], episode_id: str, prefix: str) -> None:
+def check_trace(checks: Checks, lines: list[str], key: str) -> None:
     events = []
     for number, line in enumerate(lines):
         try:
@@ -221,101 +233,139 @@ def check_trace(checks: Checks, lines: list[str], episode_id: str, prefix: str) 
             validate("trace_event", event)
         except (json.JSONDecodeError, ValidationError) as error:
             message = error.message if isinstance(error, ValidationError) else str(error)
-            checks.fail(f"{prefix}-lines", f"line {number} does not validate: {message}")
+            checks.fail("trace-lines", f"line {number} does not validate: {message}")
         events.append(event)
-    checks.check(f"{prefix}-lines", bool(events), "the trace has no line")
+    checks.check("trace-lines", bool(events), "the trace has no line")
     for event in events:
         if event["event"] in EMBEDDED:
             try:
                 validate(event["event"], event["output"])
             except ValidationError as error:
                 checks.fail(
-                    f"{prefix}-messages",
+                    "trace-messages",
                     f"the {event['event']} at seq {event['seq']} does not validate: "
                     f"{error.message}",
                 )
-    checks.ok(f"{prefix}-messages")
+    checks.ok("trace-messages")
     checks.check(
-        f"{prefix}-seq",
+        "trace-seq",
         [event["seq"] for event in events] == list(range(len(events))),
         "the seq values are not 0, 1, 2, ... in order",
     )
     checks.check(
-        f"{prefix}-id",
-        {event["episode_id"] for event in events} == {episode_id},
-        f"a trace line names an episode other than {episode_id!r}",
+        "trace-id",
+        {event["key"] for event in events} == {key},
+        f"a trace line names a key other than {key!r}",
     )
 
 
-def conform_system(command: list[str], cwd: str | None, timeout_s: float = 60.0) -> Checks:
-    """Run the requirements for a mountable system. Return the checks."""
+def check_environment_trace(checks: Checks, lines: list[str], arm_id: str) -> None:
+    events = []
+    for number, line in enumerate(lines):
+        try:
+            event = json.loads(line)
+            validate("environment_trace_event", event)
+        except (json.JSONDecodeError, ValidationError) as error:
+            message = error.message if isinstance(error, ValidationError) else str(error)
+            checks.fail("trace-lines", f"line {number} does not validate: {message}")
+        events.append(event)
+    checks.check("trace-lines", bool(events), "the trace has no line")
+    checks.check(
+        "trace-seq",
+        [event["seq"] for event in events] == list(range(len(events))),
+        "the seq values are not 0, 1, 2, ... in order",
+    )
+    checks.check(
+        "trace-id",
+        {event["arm_id"] for event in events} == {arm_id},
+        f"a trace line names an arm other than {arm_id!r}",
+    )
+
+
+def submit(checks: Checks, container: str, base: str, key: str, name: str) -> dict:
+    body = {"contract_version": CONTRACT_VERSION, "task": "Solve the puzzle.", "key": key}
+    validate("submission", body)
+    status, _, raw = exec_http(container, "POST", f"{base}/interface/submissions", body)
+    checks.check(f"{name}-call", status == 201, f"the submit call replied {said(status)}, not 201")
+    try:
+        receipt = json.loads(raw)
+    except json.JSONDecodeError:
+        checks.fail("receipt-valid", "the receipt is not JSON")
+    checks.valid(
+        "receipt-valid" if name == "submit" else f"{name}-receipt", "submission_receipt", receipt
+    )
+    if name == "submit":
+        checks.check(
+            "receipt-id",
+            receipt["key"] == key,
+            f"the receipt names {receipt['key']!r}, not {key!r}",
+        )
+    return receipt
+
+
+def conform_system(
+    image: str, timeout_s: float = 60.0, environment_image: str | None = None
+) -> Checks:
+    """Run the requirements for a mountable system image. Return the checks."""
     checks = Checks()
-    episode_id = "conform-001"
-    stub = [sys.executable, "-m", "telos_contracts.stubs.environment"]
+    key = "conform-001"
+    arm_id = "conform"
+    run_id = uuid.uuid4().hex[:8]
+    environment_image = environment_image or STUB_IMAGES["environment"]
+    base = f"http://localhost:{FRONT_PORT}"
     with tempfile.TemporaryDirectory(prefix="telos-conform-") as run_dir:
         telemetry_dir = Path(run_dir, "telemetry")
         workspace_dir = Path(run_dir, "workspace")
-        telemetry_dir.mkdir()
-        workspace_dir.mkdir()
+        environment_dir = Path(run_dir, "environment")
+        for directory in (telemetry_dir, workspace_dir, environment_dir):
+            directory.mkdir()
         try:
-            catalog = run_catalog(checks, command, cwd, "system_catalog")
-            env_port, sys_port = free_port(), free_port()
-            env_base, sys_base = f"http://127.0.0.1:{env_port}", f"http://127.0.0.1:{sys_port}"
-            start(
-                checks,
-                "environment-stub",
-                [*stub, "--host", "127.0.0.1", "--port", str(env_port)],
-                None,
-                env_port,
-            )
-            flags = [
-                "--host",
-                "127.0.0.1",
-                "--port",
-                str(sys_port),
-                "--telemetry-dir",
-                str(telemetry_dir),
-                "--workspace-dir",
-                str(workspace_dir),
-            ]
-            start(checks, "system", [*command, *flags], cwd, sys_port)
-            checks.ok("workspace-dir")
-            body = {
-                "contract_version": CONTRACT_VERSION,
-                "episode_id": episode_id,
-                "seed": 1,
-                "variant": "word-on-page",
-                "difficulty": {},
-            }
-            environment_url = start_episode(checks, env_base, episode_id, body)["environment_url"]
-            submission = submission_from_catalog(catalog, episode_id, environment_url)
-            validate("submission", submission)
-            status, _, raw = request("POST", f"{sys_base}/interface/submissions", submission)
+            catalog = run_catalog(checks, image, "system_catalog")
+            configuration = example_configuration(catalog)
+            network = f"conform-{run_id}"
+            docker("network", "create", network)
+            checks.networks.append(network)
+            system = f"conform-system-{run_id}"
+            checks.containers.append(system)
+            docker(
+                "create", "--name", system, "--network", network,
+                "-e", f"ARM_ID={arm_id}",
+                "-e", "TELOS_COMMIT=conform",
+                "-e", f"TELOS_CONFIG={json.dumps(configuration)}",
+                "-e", "TELEMETRY_DIR=/telemetry",
+                "-e", f"ENVIRONMENT_URL=http://localhost:{ENVIRONMENT_PORT}",
+                "-v", f"{telemetry_dir}:/telemetry",
+                "-v", f"{workspace_dir}:/workspace",
+                image,
+            )  # fmt: skip
+            docker("start", system)
+            environment = f"conform-environment-{run_id}"
+            checks.containers.append(environment)
+            docker(
+                "run", "-d", "--name", environment, "--network", f"container:{system}",
+                "-e", f"ARM_ID={arm_id}",
+                "-e", 'ENV_CONFIG={"variant": "word-on-page", "seed": 1, "difficulty": {}}',
+                "-e", "TELEMETRY_DIR=/telemetry",
+                "-v", f"{environment_dir}:/telemetry",
+                environment_image,
+            )  # fmt: skip
+            wait_healthy(checks, "environment-stub", environment)
+            wait_healthy(checks, "system", system)
+            stat = docker("exec", system, "stat", "-c", "%U %a", CONFIG_PATH, check=False).split()
             checks.check(
-                "submit-call", status == 201, f"the submit call replied {said(status)}, not 201"
+                "config-file",
+                stat[:1] == ["root"] and stat[1:] in (["444"], ["440"], ["400"]),
+                f"{CONFIG_PATH} is not a read-only file owned by root: "
+                f"{' '.join(stat) or 'absent'}",
             )
-            try:
-                receipt = json.loads(raw)
-            except json.JSONDecodeError:
-                checks.fail("receipt-valid", "the receipt is not JSON")
-            checks.valid("receipt-valid", "submission_receipt", receipt)
-            checks.check(
-                "receipt-id",
-                receipt["episode_id"] == episode_id,
-                f"the receipt names {receipt['episode_id']!r}, not {episode_id!r}",
-            )
-            result_url = f"{sys_base}/interface/submissions/{receipt['submission_id']}/result"
-            system = checks.processes[-1]
+            receipt = submit(checks, system, base, key, "submit")
+            result_url = f"{base}/interface/submissions/{receipt['submission_id']}/result"
             deadline = time.monotonic() + timeout_s
             result = None
             while True:
-                if system.poll() is not None:
-                    checks.fail(
-                        "alive",
-                        f"the system exited with code {system.returncode} "
-                        "before the result was ended",
-                    )
-                status, _, raw = request("GET", result_url)
+                if container_state(system)[0] != "running":
+                    checks.fail("alive", "the system container exited before the result was ended")
+                status, _, raw = exec_http(system, "GET", result_url)
                 checks.check(
                     "result-call", status == 200, f"the result call replied {said(status)}, not 200"
                 )
@@ -335,8 +385,8 @@ def conform_system(command: list[str], cwd: str | None, timeout_s: float = 60.0)
             checks.valid("report-valid", "system_report", report)
             checks.check(
                 "report-id",
-                report["episode_id"] == episode_id,
-                f"the report names {report['episode_id']!r}, not {episode_id!r}",
+                report["key"] == key,
+                f"the report names {report['key']!r}, not {key!r}",
             )
             checks.check(
                 "report-status",
@@ -348,9 +398,9 @@ def conform_system(command: list[str], cwd: str | None, timeout_s: float = 60.0)
                 "trace-file", trace_path.is_file(), "no trace.jsonl in the telemetry directory"
             )
             lines = trace_path.read_text(encoding="utf-8").splitlines()
-            check_trace(checks, lines, episode_id, "trace")
-            trace_url = f"{sys_base}/interface/submissions/{receipt['submission_id']}/trace"
-            status, content_type, raw = request("GET", trace_url)
+            check_trace(checks, lines, key)
+            trace_url = f"{base}/interface/submissions/{receipt['submission_id']}/trace"
+            status, content_type, raw = exec_http(system, "GET", trace_url)
             checks.check(
                 "trace-call",
                 status == 200 and "ndjson" in content_type,
@@ -358,59 +408,115 @@ def conform_system(command: list[str], cwd: str | None, timeout_s: float = 60.0)
             )
             checks.check(
                 "trace-call-lines",
-                raw.decode("utf-8").splitlines() == lines,
+                raw.splitlines() == lines,
                 "the trace call does not give the lines of trace.jsonl",
+            )
+            submit(checks, system, base, "conform-002", "second-submit")
+        except Stop:
+            pass
+        except RuntimeError as error:
+            checks.items.append(("docker", False, str(error)))
+        finally:
+            checks.clean_up()
+    return checks
+
+
+def conform_environment(image: str) -> Checks:
+    """Run the requirements for a mountable environment image. Return the checks."""
+    checks = Checks()
+    arm_id = "conform"
+    run_id = uuid.uuid4().hex[:8]
+    base = f"http://localhost:{ENVIRONMENT_PORT}"
+    with tempfile.TemporaryDirectory(prefix="telos-conform-") as run_dir:
+        telemetry_dir = Path(run_dir, "telemetry")
+        telemetry_dir.mkdir()
+        try:
+            catalog = run_catalog(checks, image, "environment_catalog")
+            difficulty = {param["name"]: param["example"] for param in catalog["difficulty"]}
+            config = {
+                "variant": catalog["variants"][0]["name"],
+                "seed": 1,
+                "difficulty": difficulty,
+            }
+            environment = f"conform-environment-{run_id}"
+            checks.containers.append(environment)
+            docker(
+                "run", "-d", "--name", environment,
+                "-e", f"ARM_ID={arm_id}",
+                "-e", f"ENV_CONFIG={json.dumps(config)}",
+                "-e", "TELEMETRY_DIR=/telemetry",
+                "-v", f"{telemetry_dir}:/telemetry",
+                image,
+            )  # fmt: skip
+            wait_healthy(checks, "environment", environment)
+            status, _ = probe_http(environment, "GET", f"{base}/")
+            checks.check("environment-url", status == 200, f"GET / replied {said(status)}, not 200")
+            status, _ = probe_http(environment, "GET", f"{base}/control/")
+            checks.check(
+                "no-control", status == 404, f"GET /control/ replied {said(status)}, not 404"
+            )
+            trace_path = telemetry_dir / "trace.jsonl"
+            checks.check(
+                "trace-file", trace_path.is_file(), "no trace.jsonl in the telemetry directory"
+            )
+            check_environment_trace(
+                checks, trace_path.read_text(encoding="utf-8").splitlines(), arm_id
+            )
+            docker("stop", "-t", "10", environment)
+            outcome_path = telemetry_dir / "outcome.json"
+            checks.check("outcome-file", outcome_path.is_file(), "no outcome.json after the stop")
+            try:
+                outcome = json.loads(outcome_path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError:
+                checks.fail("outcome-valid", "outcome.json is not JSON")
+            checks.valid("outcome-valid", "outcome", outcome)
+            checks.check(
+                "outcome-id",
+                outcome["arm_id"] == arm_id,
+                f"the outcome names {outcome['arm_id']!r}, not {arm_id!r}",
+            )
+            checks.check(
+                "outcome-answer-key", outcome["answer_key"] is not None, "answer_key is null"
             )
         except Stop:
             pass
+        except RuntimeError as error:
+            checks.items.append(("docker", False, str(error)))
         finally:
-            checks.stop_processes()
+            checks.clean_up()
     return checks
 
 
-def conform_environment(command: list[str], cwd: str | None) -> Checks:
-    """Run the requirements for a mountable environment. Return the checks."""
-    checks = Checks()
-    episode_id = "conform-001"
+def build_context() -> Path:
+    """Make a build context for the stub images: `telos_contracts/` with the schemas and the
+    examples inside it, as a wheel lays it out. The caller removes the directory."""
+    context = Path(tempfile.mkdtemp(prefix="telos-stubs-"))
+    package = Path(__file__).resolve().parent
+    target = context / "telos_contracts"
+    shutil.copytree(
+        package, target, ignore=shutil.ignore_patterns("__pycache__", "schemas", "examples")
+    )
+    shutil.copytree(_package_or_source("schemas"), target / "schemas")
+    shutil.copytree(_package_or_source("examples"), target / "examples")
+    return context
+
+
+def build_stubs(mode: str = "ok", tag_suffix: str = "") -> dict[str, str]:
+    """Build the two stub images. Return their tags."""
+    context = build_context()
+    tags = {}
     try:
-        catalog = run_catalog(checks, command, cwd, "environment_catalog")
-        port = free_port()
-        base = f"http://127.0.0.1:{port}"
-        start(
-            checks, "environment", [*command, "--host", "127.0.0.1", "--port", str(port)], cwd, port
-        )
-        difficulty = {param["name"]: param["example"] for param in catalog["difficulty"]}
-        body = {
-            "contract_version": CONTRACT_VERSION,
-            "episode_id": episode_id,
-            "seed": 1,
-            "variant": catalog["variants"][0]["name"],
-            "difficulty": difficulty,
-        }
-        reply = start_episode(checks, base, episode_id, body)
-        outcome = get_outcome(checks, "outcome", base, episode_id)
-        checks.check(
-            "outcome-answer-key",
-            outcome["answer_key"] is not None,
-            "answer_key is null before completion",
-        )
-        checks.check(
-            "outcome-elapsed-null",
-            outcome["elapsed_s"] is None,
-            f"elapsed_s is {outcome['elapsed_s']!r} before any agent request, not null",
-        )
-        status, _, _ = request("GET", reply["environment_url"])
-        checks.check(
-            "environment-url",
-            status == 200,
-            f"GET {reply['environment_url']} replied {said(status)}, not 200",
-        )
-        get_outcome(checks, "outcome-after", base, episode_id)
-    except Stop:
-        pass
+        for kind, tag in STUB_IMAGES.items():
+            tag = tag + tag_suffix
+            dockerfile = context / "telos_contracts" / "stubs" / f"Dockerfile.{kind}"
+            docker(
+                "build", "-q", "-t", tag, "--build-arg", f"MODE={mode}",
+                "-f", str(dockerfile), str(context), timeout=900,
+            )  # fmt: skip
+            tags[kind] = tag
     finally:
-        checks.stop_processes()
-    return checks
+        shutil.rmtree(context, ignore_errors=True)
+    return tags
 
 
 def report(kind: str, checks: Checks) -> int:

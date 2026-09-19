@@ -1,0 +1,18 @@
+# The system stub as an image. The build context is a directory with `telos_contracts/`
+# (the package, with `schemas/` and `examples/` inside it). `telos-contracts build-stubs`
+# makes that context.
+FROM python:3.12-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl \
+ && rm -rf /var/lib/apt/lists/* \
+ && useradd --uid 1000 --create-home telos \
+ && mkdir /workspace && chown telos:telos /workspace
+RUN pip install --no-cache-dir "jsonschema>=4.18,<5"
+COPY telos_contracts /app/telos_contracts
+ENV PYTHONPATH=/app PYTHONUNBUFFERED=1
+ARG MODE=ok
+ENV STUB_MODE=$MODE
+HEALTHCHECK --interval=1s --timeout=2s --retries=30 \
+  CMD python -c "import socket; socket.create_connection(('localhost', 8090), 1).close()"
+ENTRYPOINT ["/app/telos_contracts/stubs/start-system.sh"]
+CMD ["serve"]

@@ -28,9 +28,8 @@ def test_the_example_catalogs_validate():
 
 
 def test_the_example_system_catalog_lists_each_slot_of_the_example_submission():
-    path = examples_dir() / "episode-001" / "submission.json"
-    submission = json.loads(path.read_text(encoding="utf-8"))
-    configuration = submission["episode"]["configuration"]
+    path = examples_dir() / "episode-001" / "configuration.json"
+    configuration = json.loads(path.read_text(encoding="utf-8"))
     assert [s["name"] for s in system()["slots"]] == list(configuration["slots"])
     for name, choice in configuration["slots"].items():
         forms = {f["name"]: f for f in slot(system(), name)["forms"]}

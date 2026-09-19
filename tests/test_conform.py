@@ -1,53 +1,66 @@
-"""The self-test of the conformance test: `conform` against the two stubs."""
+"""The self-test of the conformance test: `conform` against the two stubs as images.
+
+The tests build the stub images with Docker. The first build pulls the base image.
+"""
 
 from __future__ import annotations
-
-import sys
 
 import pytest
 
 from telos_contracts.cli import main
+from telos_contracts.conform import STUB_IMAGES, build_stubs
 
-SYSTEM = f"{sys.executable} -m telos_contracts.stubs.system"
-ENVIRONMENT = f"{sys.executable} -m telos_contracts.stubs.environment"
 FAILURE_MODES = {
-    "exit-after-receipt": "result-call",
+    "exit-after-receipt": "alive",
     "never-end": "ended",
     "invalid-line": "trace-lines",
     "failed-report": "report-status",
-    "reject-workspace-dir": "system-starts",
+    "config-writable": "config-file",
 }
 
 
-def test_conform_system_passes_against_the_system_stub(capsys):
-    assert main(["conform", "system", "--command", SYSTEM]) == 0
+@pytest.fixture(scope="session")
+def images() -> dict[str, dict[str, str]]:
+    """The stub images: `ok`, each failure mode, and `keep-outcome-id`."""
+    built = {"ok": build_stubs("ok")}
+    for mode in (*FAILURE_MODES, "keep-outcome-id"):
+        built[mode] = build_stubs(mode, tag_suffix=f"-{mode}")
+    return built
+
+
+def test_conform_system_passes_against_the_system_stub(images, capsys):
+    assert main(["conform", "system", "--image", images["ok"]["system"]]) == 0
     assert "checks passed" in capsys.readouterr().out
 
 
-def test_conform_environment_passes_against_the_environment_stub(capsys):
-    assert main(["conform", "environment", "--command", ENVIRONMENT]) == 0
+def test_conform_environment_passes_against_the_environment_stub(images, capsys):
+    assert main(["conform", "environment", "--image", images["ok"]["environment"]]) == 0
     assert "checks passed" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("mode", list(FAILURE_MODES))
-def test_conform_system_fails_in_each_failure_mode(mode, capsys):
-    argv = ["conform", "system", "--timeout", "2", "--command", f"{SYSTEM} --mode {mode}"]
+def test_conform_system_fails_in_each_failure_mode(mode, images, capsys):
+    argv = ["conform", "system", "--timeout", "2", "--image", images[mode]["system"]]
     assert main(argv) == 1
     out = capsys.readouterr().out
-    assert f"FAIL {FAILURE_MODES[mode]}:" in out
+    assert f"FAIL {FAILURE_MODES[mode]}:" in out, out
 
 
-def test_conform_environment_fails_when_the_outcome_names_another_episode(capsys):
-    argv = ["conform", "environment", "--command", f"{ENVIRONMENT} --keep-outcome-id"]
+def test_conform_environment_fails_when_the_outcome_names_another_arm(images, capsys):
+    argv = ["conform", "environment", "--image", images["keep-outcome-id"]["environment"]]
     assert main(argv) == 1
     assert "FAIL outcome-id:" in capsys.readouterr().out
 
 
-def test_conform_fails_when_the_command_does_not_run(capsys):
-    assert main(["conform", "system", "--command", "no-such-command-here"]) == 1
+def test_conform_fails_when_the_image_does_not_exist(capsys):
+    assert main(["conform", "system", "--image", "no-such-image-here:0"]) == 1
     assert "FAIL catalog-command:" in capsys.readouterr().out
 
 
-def test_conform_system_rejects_an_environment_catalog(capsys):
-    assert main(["conform", "system", "--command", ENVIRONMENT]) == 1
+def test_conform_system_rejects_an_environment_catalog(images, capsys):
+    assert main(["conform", "system", "--image", images["ok"]["environment"]]) == 1
     assert "FAIL catalog-valid:" in capsys.readouterr().out
+
+
+def test_the_default_stub_tags_carry_the_contract_version():
+    assert STUB_IMAGES["system"].endswith(":0.5.0")

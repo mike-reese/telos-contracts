@@ -34,6 +34,7 @@ SCHEMA_NAMES = (
     "trace_event",
     "system_report",
     "outcome",
+    "environment_trace_event",
     "system_catalog",
     "environment_catalog",
 )
@@ -140,9 +141,17 @@ def validate_catalog(data: Any) -> str:
 
 
 def configuration_hash(configuration: dict[str, Any]) -> str:
-    """Return the SHA-256 of the canonical JSON: sorted keys, no spaces, UTF-8."""
+    """Return the SHA-256 of the canonical JSON of `slots` and `controls`: sorted keys, no spaces.
+
+    The hash identifies the forms, the params, and the controls. The model, the start state,
+    and the limits of the configuration file are not in it. A configuration with only `slots`
+    and `controls` hashes as under 0.3.0.
+    """
+    identity = {
+        name: configuration[name] for name in ("slots", "controls") if name in configuration
+    }
     canonical = json.dumps(
-        configuration,
+        identity,
         sort_keys=True,
         separators=(",", ":"),
         ensure_ascii=False,

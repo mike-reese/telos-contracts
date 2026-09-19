@@ -2,15 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:trace_event",
   "title": "Trace event",
-  "description": "Telos to the harness. One line of the trace. The harness writes the lines as trace.jsonl. When `event` is `work_order` or `work_result`, the `output` must agree with that schema.",
+  "description": "Telos to the harness. One line of trace.jsonl in the telemetry directory of the Telos container. Each line names the key of the prompt. When `event` is `work_order` or `work_result`, the `output` must agree with that schema.",
   "type": "object",
   "properties": {
     "contract_version": {
       "const": "0.5.0"
     },
-    "episode_id": {
+    "key": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "The opaque key of the prompt. The harness gives it; Telos reads nothing into it."
     },
     "seq": {
       "type": "integer",
@@ -92,7 +93,7 @@
   },
   "required": [
     "contract_version",
-    "episode_id",
+    "key",
     "seq",
     "time",
     "loop",

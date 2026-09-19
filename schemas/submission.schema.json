@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:submission",
   "title": "Submission",
-  "description": "Harness (or a user) to Telos. The body of POST /interface/submissions. The task is the declarative prompt. The episode object holds all the other declared inputs of one episode.",
+  "description": "Harness to Telos. The body of POST /interface/submissions, sent by docker exec into the Telos container. The task is the declarative prompt. The key is opaque. Every other input of the arm is in the configuration file.",
   "type": "object",
   "properties": {
     "contract_version": {
@@ -13,91 +13,16 @@
       "minLength": 1,
       "description": "The declarative prompt, as text. It states the intended outcome. It is the one instruction."
     },
-    "episode": {
-      "type": "object",
-      "description": "The declared inputs of the episode. Telos has no other source of settings.",
-      "properties": {
-        "episode_id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "environment_url": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The base URL of the environment."
-        },
-        "configuration": {
-          "$ref": "urn:telos-contracts:configuration"
-        },
-        "model": {
-          "type": "object",
-          "description": "The id must be equal to configuration.controls.model_id.",
-          "properties": {
-            "id": {
-              "type": "string",
-              "minLength": 1
-            },
-            "endpoint": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": [
-            "id",
-            "endpoint"
-          ],
-          "additionalProperties": false
-        },
-        "seed": {
-          "type": "integer"
-        },
-        "start_state": {
-          "type": "string",
-          "minLength": 1,
-          "description": "The start state of Knowledge, Truth, and Capabilities: `empty` or the name of a snapshot."
-        },
-        "limits": {
-          "type": "object",
-          "properties": {
-            "confidence_threshold": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
-            },
-            "time_limit_s": {
-              "type": "number",
-              "exclusiveMinimum": 0
-            },
-            "spending_limit_usd": {
-              "type": "number",
-              "minimum": 0
-            }
-          },
-          "required": [
-            "confidence_threshold",
-            "time_limit_s",
-            "spending_limit_usd"
-          ],
-          "additionalProperties": false,
-          "description": "The limits of the loop. Telos gets no budget of attempts; attempts are the environment's own telemetry."
-        }
-      },
-      "required": [
-        "episode_id",
-        "environment_url",
-        "configuration",
-        "model",
-        "seed",
-        "start_state",
-        "limits"
-      ],
-      "additionalProperties": false
+    "key": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The opaque key of the prompt. The harness gives it; Telos reads nothing into it."
     }
   },
   "required": [
     "contract_version",
     "task",
-    "episode"
+    "key"
   ],
   "additionalProperties": false
 }

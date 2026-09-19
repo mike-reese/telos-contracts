@@ -6,8 +6,8 @@ catalog of each kind. Python: `load_schema(name)`, `validate(name, data)`, `vali
 `configuration_hash(configuration)`, and `examples_dir()` in the package `telos_contracts`.
 
 This page says what the contract is under brief B12 (`telos-program/briefs/B12-container-run.md`).
-B12 step 2 removed the act slot and the gate from the schemas (done). Step 3 adds the image
-contract and the variables. The tag `v0.5.0` is made after step 3.
+B12 step 2 removed the act slot and the gate from the schemas. Step 3 made the contract of
+images, variables, and files, and `conform` launches images. This is the tag `v0.5.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
@@ -38,11 +38,14 @@ Each system is an image. For each arm the harness launches one container of each
 in the container runs once, reads the variables, configures the system, and starts it. The system
 itself reads no variable.
 
-**The Telos container.** It reads `ARM_ID`, `TELOS_COMMIT`, `TELOS_CONFIG` (the configuration as
-JSON), `TELEMETRY_DIR`, and `ENVIRONMENT_URL` (`http://localhost:8000`). The script writes
-`TELOS_CONFIG` to a file, read-only, owned by root, and starts `telos-core --config <file>` as an
-unprivileged user. Telos reads the file once, at start. The harness copies the host's `~/.codex`
-into the container before start; the image holds no credential and no git remote.
+**The Telos container.** Its startup script reads `ARM_ID`, `TELOS_COMMIT`, `TELOS_CONFIG` (the
+configuration as JSON), `TELEMETRY_DIR`, and `ENVIRONMENT_URL` (`http://localhost:8000`). The
+script writes `TELOS_CONFIG` to `/etc/telos/config.json`, read-only, owned by root, and starts
+Telos as an unprivileged user with the file and the directories as flags. Telos reads the file
+once, at start. The front listens on `localhost:8090` inside the container. The image declares a
+`HEALTHCHECK` that passes when the front accepts a connection. `docker run <image> catalog` prints
+the catalog. The harness copies the host's `~/.codex` into the container before start; the image
+holds no credential and no git remote.
 
 - Telos appends each `trace_event` to `<TELEMETRY_DIR>/trace.jsonl` as one line, at the moment the
   event happens, flushed at once. The harness reads the file at the end of the arm, also after a
@@ -65,7 +68,8 @@ into the container before start; the image holds no credential and no git remote
 `TELEMETRY_DIR`. The puzzle starts at process start from `ENV_CONFIG`.
 
 - One listener, port `8000`, the front of the environment. No `/control` route exists. The
-  capture part has no port. A healthcheck on `GET /`.
+  capture part has no port. The image declares a `HEALTHCHECK` on `GET /`. `docker run <image>
+  catalog` prints the catalog.
 - It appends one `environment_trace_event` to `<TELEMETRY_DIR>/trace.jsonl` for each request, as
   it happens.
 - It writes `<TELEMETRY_DIR>/outcome.json` after each graded request and at stop, so a killed
@@ -99,25 +103,30 @@ the package, calls no model, and needs no credential.
 - `telos-contracts conform system --image <image> [--timeout <s>]`
 - `telos-contracts conform environment --image <image>`
 
-`conform` launches the image with the variables of its contract, runs the checks, and stops the
-container. The exit code is 0 when each check passes. Otherwise it is 1, with one line for each
-check that failed. A system or an environment that fails the test is not mountable. The package
-holds two stubs, `telos_contracts.stubs.system` and `telos_contracts.stubs.environment`, built as
-images, and the test of the package runs `conform` against them. That is the self-test of the
-conformance test. `conform system` runs the system against the environment stub.
+`conform` launches the image with the variables of its contract, as the harness does, runs the
+checks, and removes the container. The exit code is 0 when each check passes. Otherwise it is 1,
+with one line for each check that failed. A system or an environment that fails the test is not
+mountable. The package holds two stubs, `telos_contracts.stubs.system` and
+`telos_contracts.stubs.environment`. `telos-contracts build-stubs` builds them as the images
+`telos-contracts-stub-system:<version>` and `telos-contracts-stub-environment:<version>`, and the
+test of the package runs `conform` against them. That is the self-test of the conformance test.
+`conform system` runs the system in a network of its own with the environment stub in its
+namespace, as one arm. `conform environment` reaches the environment from a probe container in
+its namespace (`python:3.12-slim`), so an environment image needs no HTTP client.
 
 ### Requirements for a mountable system
 
 Each item names the `conform system` check that tests it.
 
-1. `<command> catalog` exits 0 (`catalog-command`) and prints one JSON document (`catalog-json`).
+1. `docker run <image> catalog` exits 0 (`catalog-command`) and prints one JSON document
+   (`catalog-json`).
 2. The document validates as a `system_catalog` under `validate_catalog` (`catalog-valid`).
-3. The image starts with the five variables, the startup script writes the configuration file
-   read-only, and the front accepts a TCP connection inside the container within 10 s
+3. The image starts with the five variables and its healthcheck passes within 30 s
    (`system-starts`).
-4. The system reads no variable and stays up after the start (`config-file`).
-5. `POST /interface/submissions` with the example submission, with `null_form` in every slot and
-   the standard controls from the catalog in the configuration file, replies 201 (`submit-call`).
+4. `/etc/telos/config.json` exists, owned by root, read-only (`config-file`).
+5. `POST /interface/submissions` at `localhost:8090`, by `docker exec` with `curl`, with a
+   `submission` and the example configuration (`null_form` in every slot, the standard controls)
+   in `TELOS_CONFIG`, replies 201 (`submit-call`).
 6. The reply is a `submission_receipt` (`receipt-valid`) for the submitted key (`receipt-id`).
 7. Each result call replies 200 (`result-call`) with a `submission_result` (`result-valid`).
 8. The container stays alive until the result is `ended` (`alive`), and the result is `ended`
@@ -130,7 +139,8 @@ Each item names the `conform system` check that tests it.
     (`trace-seq`), and each line names the submitted key (`trace-id`).
 12. The trace call replies 200 with `application/x-ndjson` (`trace-call`) and gives the lines of
     `trace.jsonl` (`trace-call-lines`).
-13. A second submission is accepted the same way (`second-submit`).
+13. A second submission replies 201 with a valid receipt (`second-submit-call`,
+    `second-submit-receipt`).
 
 The check `environment-stub-starts` is the stub of the test itself, not a requirement.
 
@@ -138,16 +148,17 @@ The check `environment-stub-starts` is the stub of the test itself, not a requir
 
 Each item names the `conform environment` check that tests it.
 
-1. `<command> catalog` exits 0 (`catalog-command`) and prints one JSON document (`catalog-json`).
+1. `docker run <image> catalog` exits 0 (`catalog-command`) and prints one JSON document
+   (`catalog-json`).
 2. The document validates as an `environment_catalog` under `validate_catalog` (`catalog-valid`).
-3. The image starts with the three variables, `ENV_CONFIG` as the first variant and the
-   difficulty examples, and the healthcheck passes within 10 s (`environment-starts`).
+3. The image starts with the three variables, `ENV_CONFIG` as the first variant, seed 1, and
+   the difficulty examples, and the healthcheck passes within 30 s (`environment-starts`).
 4. `GET /` on port `8000` replies 200 (`environment-url`). `GET /control/` replies 404
    (`no-control`).
-5. After that request, `trace.jsonl` in the telemetry directory holds one
+5. After those requests, `trace.jsonl` in the telemetry directory holds one
    `environment_trace_event` per request, `seq` in order, each naming the arm (`trace-file`,
    `trace-lines`, `trace-seq`, `trace-id`).
-6. After the stop, `outcome.json` exists (`outcome-file`), validates as an `outcome`
+6. After `docker stop`, `outcome.json` exists (`outcome-file`), validates as an `outcome`
    (`outcome-valid`) for the arm (`outcome-id`), and `answer_key` is not null
    (`outcome-answer-key`).
 
@@ -210,12 +221,23 @@ and `elapsed_s`. The start convention for the two servers is new.
 12. `validate_catalog` also rejects two slots, two variants, or two params of one name. The brief
     did not ask for it. A duplicate name would make the launch form ambiguous (0.4.0).
 13. The environment contract has three variables and the system contract five. `conform` passes
-    each set as the contract says (0.5.0, planned).
+    each set as the contract says (0.5.0).
 14. `conform system` also checks the trace call, the report status, and the key. A system whose
     null-form run reports `failed` is not mountable (0.4.0).
 15. `conform environment` reads the outcome from the file after the stop. There is no outcome
-    call (0.5.0, planned).
+    call (0.5.0).
 16. `--image` of `conform` is one image name. The old `--command` form is gone with the process
-    contract (0.5.0, planned).
+    contract (0.5.0).
+18. The front port `8090` and the file `/etc/telos/config.json` are fixed by the contract, so
+    the harness and `conform` know where to send the prompt and what to check. The brief left
+    the port open (0.5.0).
+19. `configuration_hash` hashes `slots` and `controls` only. The model, the start state, and
+    the limits are in the file but not in the identity of the forms; a different time limit is
+    the same configuration (0.5.0).
+20. The stub images run their process as the user `telos`, uid 1000, so the files it writes in
+    the mounted directories belong to the owner of those directories on a host where that user
+    is uid 1000. A system image or an environment image chooses its own user (0.5.0).
+21. The startup script passes the variables to the process as flags. The process reads no
+    variable; the script does (0.5.0).
 17. The stubs stay in the harness until B7 moves the harness to 0.4.0. This brief changes no
     other repository (0.4.0).

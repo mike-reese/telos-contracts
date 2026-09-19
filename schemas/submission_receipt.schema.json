@@ -12,15 +12,16 @@
       "type": "string",
       "minLength": 1
     },
-    "episode_id": {
+    "key": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "The opaque key of the prompt. The harness gives it; Telos reads nothing into it."
     }
   },
   "required": [
     "contract_version",
     "submission_id",
-    "episode_id"
+    "key"
   ],
   "additionalProperties": false
 }

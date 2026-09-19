@@ -2,15 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:outcome",
   "title": "Outcome",
-  "description": "The environment to the harness, as outcome.json. Only the environment writes it. Telos never sees it.",
+  "description": "Environment to the harness. The file outcome.json in the telemetry directory of the environment container, rewritten after each graded request and at stop. Telos never sees it. It holds the answer key, the score, and the attempts.",
   "type": "object",
   "properties": {
     "contract_version": {
       "const": "0.5.0"
     },
-    "episode_id": {
+    "arm_id": {
       "type": "string",
-      "minLength": 1
+      "minLength": 1,
+      "description": "The arm this container serves. From the variable ARM_ID."
     },
     "environment_version": {
       "type": "string",
@@ -64,7 +65,7 @@
   },
   "required": [
     "contract_version",
-    "episode_id",
+    "arm_id",
     "environment_version",
     "variant",
     "seed",

@@ -1,0 +1,2 @@
+{"contract_version": "0.5.0", "arm_id": "control", "seq": 0, "time": "2026-09-17T12:00:06Z", "method": "GET", "path": "/", "status": 200, "content": {"stage": 1}}
+{"contract_version": "0.5.0", "arm_id": "control", "seq": 1, "time": "2026-09-17T12:00:08Z", "method": "POST", "path": "/submit", "status": 200, "content": {"stage": 1, "graded": "correct", "answer": "lantern"}}

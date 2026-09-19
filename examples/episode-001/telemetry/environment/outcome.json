@@ -1,6 +1,6 @@
 {
   "contract_version": "0.5.0",
-  "episode_id": "episode-001",
+  "arm_id": "control",
   "environment_version": "0.0.0-example",
   "variant": "word-on-page",
   "seed": 1,
