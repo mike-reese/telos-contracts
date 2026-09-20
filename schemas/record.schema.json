@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:record",
   "title": "Record",
-  "description": "A container to the harness. One line of records.jsonl in the telemetry directory of the container, appended as the record happens. The header is the same for every record. The payload is open JSON, stored as is. Two event names are reserved, `measurement` and `terminal`; their payloads have a schema.",
+  "description": "A container to the harness. One line of records.jsonl in the telemetry directory of the container, appended as the record happens. The header is the same for every record. The payload is open JSON, stored as is. Three event names are reserved: `ready`, whose payload is the empty object, and `measurement` and `terminal`, whose payloads have a schema.",
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.6.1"
+      "const": "0.7.0"
     },
     "key": {
       "type": "string",
@@ -26,10 +26,10 @@
     "event": {
       "type": "string",
       "minLength": 1,
-      "description": "A name the repository chose. `measurement` and `terminal` are reserved."
+      "description": "A name the repository chose. `ready`, `measurement`, and `terminal` are reserved."
     },
     "payload": {
-      "description": "Open JSON. For the two reserved event names, the payload has a schema."
+      "description": "Open JSON. For the three reserved event names, the payload has a fixed shape."
     }
   },
   "required": [
@@ -42,6 +42,27 @@
   ],
   "additionalProperties": false,
   "allOf": [
+    {
+      "if": {
+        "required": [
+          "event"
+        ],
+        "properties": {
+          "event": {
+            "const": "ready"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "The empty object. A container has nothing to say at that moment that the harness may read."
+          }
+        }
+      }
+    },
     {
       "if": {
         "required": [

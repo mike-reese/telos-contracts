@@ -1,8 +1,8 @@
 # The telemetry
 
 Every record a container writes has the same header. The payload is the repository's own JSON;
-the harness stores it as is. Two reserved kinds of record carry the only fields the harness acts
-on. The drawn page [`measurement-flow.html`](measurement-flow.html) shows the flow: who owns
+the harness stores it as is. Three reserved kinds of record carry everything the harness acts
+on: the ready record, the measurement, and the terminal. The drawn page [`measurement-flow.html`](measurement-flow.html) shows the flow: who owns
 what, one call becoming one row, one number followed from the catalog to the screen.
 
 ## The envelope
@@ -16,10 +16,16 @@ line, appended as the record happens, flushed at once.
 | `key` | The arm key the harness handed in, from the variable `ARM_KEY`. |
 | `seq` | 0, 1, 2, ... in order, one sequence per container. |
 | `time` | UTC, RFC 3339, `Z`. |
-| `event` | A name the repository chose. Two names are reserved: `measurement` and `terminal`. |
-| `payload` | Open JSON. For the two reserved names, the payload has a schema. |
+| `event` | A name the repository chose. Three names are reserved: `ready`, `measurement`, and `terminal`. |
+| `payload` | Open JSON. For the three reserved names, the payload has a fixed shape. |
 
-## The two reserved records
+## The three reserved records
+
+**A ready record** is a record with `event` `ready` and the payload `{}`, closed. A container
+writes it exactly once, after its listener is bound and before it serves its first request, as
+the first record of its stream. It says the container can take the prompt. The harness waits
+for it, or for the container to exit, or for 30 s. A first record that is not `ready`, or a
+second `ready`, is a failure of the arm. The harness reads nothing inside it.
 
 **A measurement** is a record with `event` `measurement` and the payload `{name, value, of}`:
 `name` a string the catalog declares, `value` a number, `of` a number or null. `of` is the
@@ -52,6 +58,7 @@ the harness already depends on it. One instance per container.
 from telos_contracts import Telemetry
 
 telemetry = Telemetry(telemetry_dir, key)            # the directory and ARM_KEY
+telemetry.ready()                                    # once, after the bind, before the first request
 telemetry.emit("request", {"method": "GET", "path": "/", "status": 200})
 telemetry.measure("stages_completed", 2, of=7)
 telemetry.terminal("completed", completed=True, score=0.93, detail={"answer": "..."})
@@ -60,8 +67,8 @@ telemetry.terminal("completed", completed=True, score=0.93, detail={"answer": ".
 Each call returns the record it wrote. The library holds the sequence, stamps the time,
 validates each record against `record` and the reserved payload schemas before it writes, and
 raises in the repository's process on a bad call, so a fault shows where it is made:
-`ValueError` for a reserved name through `emit`, `jsonschema.ValidationError` for a bad
-payload. It appends one line and flushes. One lock; safe from threads. A repository that
+`ValueError` for a reserved name through `emit` or for `ready` after any other record,
+`jsonschema.ValidationError` for a bad payload. It appends one line and flushes. One lock; safe from threads. A repository that
 writes the shape by hand is still mountable: `conform` checks the file, not the library.
 
 ## What the harness does with each record
@@ -69,6 +76,7 @@ writes the shape by hand is still mountable: `conform` checks the file, not the 
 | The record | What the harness does |
 | --- | --- |
 | every record | one row of `records`: the run, the arm, the writer, `seq`, `time`, `event`, and the payload as JSON, stored as is |
+| the `ready` record | the harness waits for it before it sends the prompt, and logs `ready` for the container in its own log; a first record that is not `ready`, or a second `ready`, is one failure of the arm |
 | a `measurement` | also one row of `measurements`: `name`, `value`, `of`, `seq`, `time`; the observer draws it by the role of the catalog of the image that wrote it |
 | a `terminal` | also one row of `terminals`: `status`, `completed`, `score`, `detail`; the last terminal of the environment gives the arm its score, which the verdict compares |
 | a line that does not validate, a `seq` out of order, a `key` that is not the arm key, a measurement name the catalog does not declare | one failure of the arm; the valid lines are still stored |

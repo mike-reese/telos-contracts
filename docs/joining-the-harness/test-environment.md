@@ -8,9 +8,9 @@ mountable environment" names the check of each item.
 
 ## The image
 
-One Docker image. It declares a `HEALTHCHECK` on `GET /health` of port `8000`, the probe
-route: it replies 200 and leaves no record. It needs no HTTP client of its own: the
-conformance test reaches it from a probe container.
+One Docker image. It declares no Docker probe and serves no probe route: readiness is the
+`ready` record, below. It needs no HTTP client of its own: the conformance test reaches it
+from a probe container.
 
 ## The three variables
 
@@ -26,14 +26,18 @@ The startup script starts the process as an unprivileged user with `--arm-key`, 
 `--telemetry-dir`, and `--port 8000` as flags. `docker run <image> catalog` runs the catalog
 command instead. The puzzle starts at process start from `ENV_CONFIG`.
 
-## The one listener
+## The one listener and the ready record
 
 One port, `8000`, the front of the environment. `GET /` replies 200. No `/control` route
-exists: `GET /control/` replies 404. `GET /health` replies 200 and is not a request of the
-agent: the environment records nothing for it. The probe and the agent share one network
-namespace, so the route is the one thing that tells them apart. Any address the environment
-can reach, the agent inside the system can reach, so the environment has no second port and
-no control call. The harness never calls the environment. It reads the records file.
+exists: `GET /control/` replies 404. Every request the listener receives is a request of the
+agent, and the environment records every one; there is no route it answers silently. Any
+address the environment can reach, the agent inside the system can reach, so the environment
+has no second port and no control call. The harness never calls the environment. It reads the
+records file.
+
+Once the listener is bound, and before it serves its first request, the process writes one
+`ready` record through the library, `telemetry.ready()`, as the first record of its stream.
+The harness waits for that record, or for the container to exit, or for 30 s.
 
 ## The catalog
 
@@ -47,6 +51,7 @@ the harness.
 
 The process writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`:
 
+- `ready`, first and once, after the bind.
 - At least one record per request of the agent, as it happens, with an event name of its own
   (for example `request`) and an open payload (for example the method, the path, the status).
 - A `measurement` when a value it declares changes: for example a `progress` count of stages

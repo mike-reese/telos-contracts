@@ -127,6 +127,13 @@ def test_each_example_record_validates_and_the_seq_is_in_order(writer):
 
 
 @pytest.mark.parametrize("writer", WRITERS)
+def test_ready_is_the_first_example_record_of_each_writer_and_appears_once(writer):
+    events = [record["event"] for record in read_records(writer)]
+    assert events[0] == "ready"
+    assert events.count("ready") == 1
+
+
+@pytest.mark.parametrize("writer", WRITERS)
 def test_the_terminal_is_the_last_example_record_of_each_writer(writer):
     records = read_records(writer)
     assert records[-1]["event"] == "terminal"
@@ -240,6 +247,14 @@ def test_a_measurement_record_needs_the_measurement_payload():
     with pytest.raises(ValidationError) as error:
         validate("record", record)
     assert error.value.validator == "required"
+
+
+def test_a_ready_record_takes_only_the_empty_payload():
+    record = read_records("system")[0]
+    validate("record", {**record, "event": "ready", "payload": {}})
+    with pytest.raises(ValidationError) as error:
+        validate("record", {**record, "event": "ready", "payload": {"port": 8000}})
+    assert error.value.validator == "additionalProperties"
 
 
 def test_a_terminal_record_needs_the_terminal_payload():

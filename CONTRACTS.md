@@ -1,4 +1,4 @@
-# Telos contracts — version 0.6.1
+# Telos contracts — version 0.7.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -6,9 +6,10 @@ catalog of each kind. Python: `load_schema(name)`, `validate(name, data)`, `vali
 `measurement_names(catalog)`, `configuration_hash(configuration)`, `examples_dir()`, and the
 client library `Telemetry` in the package `telos_contracts`.
 
-This page says what the contract is under brief B16 (`telos-program/briefs/B16-measurement-flow.md`).
-Every record a container writes has one envelope. The harness stores the payload as is and acts
-on two reserved records: the measurement and the terminal. This is the tag `v0.6.1`.
+This page says what the contract is under briefs B16 (`telos-program/briefs/B16-measurement-flow.md`)
+and B17 (`briefs/B17-readiness-record.md`). Every record a container writes has one envelope. The
+harness stores the payload as is and acts on three reserved records: the ready record, the
+measurement, and the terminal. This is the tag `v0.7.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
@@ -40,8 +41,14 @@ file at the end of the arm, also after a crash, and stores every line.
 | `key` | The arm key the harness handed in, from the variable `ARM_KEY`. |
 | `seq` | 0, 1, 2, ... in order, one sequence per container. |
 | `time` | UTC, RFC 3339, `Z`. |
-| `event` | A name the repository chose. Two names are reserved: `measurement` and `terminal`. |
-| `payload` | Open JSON. The harness stores it as is. For the two reserved names, the payload has a schema. |
+| `event` | A name the repository chose. Three names are reserved: `ready`, `measurement`, and `terminal`. |
+| `payload` | Open JSON. The harness stores it as is. For the three reserved names, the payload has a fixed shape. |
+
+**A ready record** is a record with `event` `ready` and the payload `{}`, closed. A container
+writes it exactly once, after its listener is bound and before it serves its first request, as the
+first record of its stream. It is the evidence that the container is ready to take the prompt:
+the harness waits for it, or for the container to exit, or for 30 s. A first record that is not
+`ready`, or a second `ready`, is a failure of the arm. The harness reads nothing inside it.
 
 **A measurement** is a record with `event` `measurement` and the payload `{name, value, of}`:
 `name` a string the catalog declares, `value` a number, `of` a number or null. `of` is the total
@@ -76,6 +83,7 @@ repository only.
 
 ```
 Telemetry(telemetry_dir, key)
+  .ready()                                                     -> the record it wrote
   .emit(event, payload)                                        -> the record it wrote
   .measure(name, value, of=None)                               -> the record it wrote
   .terminal(status, completed=None, score=None, detail=None)   -> the record it wrote
@@ -83,8 +91,8 @@ Telemetry(telemetry_dir, key)
 
 It holds the sequence, stamps the time, validates each record against `record` and the reserved
 payload schemas before it writes, and raises in the repository's process on a bad call, so a fault
-shows where it is made: `ValueError` for a reserved name through `emit`,
-`jsonschema.ValidationError` for a bad payload. It appends one line and flushes. One lock; safe
+shows where it is made: `ValueError` for a reserved name through `emit` or for `ready` after any
+other record, `jsonschema.ValidationError` for a bad payload. It appends one line and flushes. One lock; safe
 from threads. A repository that writes the shape by hand is still mountable: `conform` checks the
 file, not the library.
 
@@ -103,13 +111,14 @@ itself reads no variable. Both containers of an arm get the same key, `ARM_KEY`,
 configuration as JSON), `TELEMETRY_DIR`, and `ENVIRONMENT_URL` (`http://localhost:8000`). The
 script writes `TELOS_CONFIG` to `/etc/telos/config.json`, read-only, owned by root, and starts
 Telos as an unprivileged user with the file, the key, and the directories as flags. Telos reads the
-file once, at start. The front listens on `localhost:8090` inside the container. The image declares
-a `HEALTHCHECK` that passes when the front accepts a connection. `docker run <image> catalog`
+file once, at start. The front listens on `localhost:8090` inside the container. Once the front is
+bound, and before it serves its first request, Telos writes `ready` as the first record of its
+stream; the harness waits for that record. The image declares no probe. `docker run <image> catalog`
 prints the catalog. The harness copies the host's `~/.codex` into the container before start; the
 image holds no credential and no git remote.
 
-- Telos writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`: its own
-  events, its measurements, and one `terminal` when its loop ends.
+- Telos writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`: `ready`
+  first, then its own events, its measurements, and one `terminal` when its loop ends.
 - Telos gives `/workspace` to the inner-loop agent, one subdirectory `NNNN` per work order, and
   writes nothing else there. The harness reads it at the end and never changes it.
 - Two calls, each made by the harness with `docker exec` inside the container. No port is
@@ -126,13 +135,14 @@ image holds no credential and no git remote.
 and `TELEMETRY_DIR`. The puzzle starts at process start from `ENV_CONFIG`.
 
 - One listener, port `8000`, the front of the environment. No `/control` route exists. The
-  capture part has no port. `GET /health` replies 200: it is the probe of the image's
-  `HEALTHCHECK`, not a request of the agent. The environment records nothing for it. `docker
-  run <image> catalog` prints the catalog.
-- It writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`: at least
-  one record per request, as it happens; its measurements when they change; a `terminal` after
-  each graded request and at stop, with the score, and the answer key in `detail`. The stop
-  (`SIGTERM`) writes the final terminal.
+  capture part has no port. No probe route exists: every request the listener receives is a
+  request of the agent, and the environment records every one. The image declares no probe.
+  `docker run <image> catalog` prints the catalog.
+- It writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`: `ready`
+  first, once the listener is bound and before the first request; at least one record per
+  request, as it happens; its measurements when they change; a `terminal` after each graded
+  request and at stop, with the score, and the answer key in `detail`. The stop (`SIGTERM`)
+  writes the final terminal.
 - The harness gets the score from the last terminal of the environment, never from Telos.
 
 ## The catalog command
@@ -180,8 +190,8 @@ Each item names the `conform system` check that tests it.
 1. `docker run <image> catalog` exits 0 (`catalog-command`) and prints one JSON document
    (`catalog-json`).
 2. The document validates as a `system_catalog` under `validate_catalog` (`catalog-valid`).
-3. The image starts with the five variables and its healthcheck passes within 30 s
-   (`system-starts`).
+3. The image starts with the five variables, and the first record of `records.jsonl` in the
+   mounted telemetry directory is `ready` within 30 s of start (`system-ready`).
 4. `/etc/telos/config.json` exists, owned by root, read-only (`config-file`).
 5. `POST /interface/submissions` at `localhost:8090`, by `docker exec` with `curl`, with a
    `submission` whose `key` is `ARM_KEY` and the example configuration (`null_form` in every
@@ -193,12 +203,12 @@ Each item names the `conform system` check that tests it.
 9. `records.jsonl` exists in the telemetry directory after `ended` (`records-file`); every line
    validates as a `record`, with the reserved payloads (`records-lines`); the `seq` values are
    0, 1, 2, ... in order (`records-seq`); every `key` is the submitted key (`records-id`); every
-   `measurement` name is in the catalog (`measurement-declared`); the last `terminal` exists and
-   its status is not `failed` (`terminal-status`).
+   `measurement` name is in the catalog (`measurement-declared`); `ready` appears once
+   (`ready-once`); the last `terminal` exists and its status is not `failed` (`terminal-status`).
 10. A second submission replies 201 with a valid receipt (`second-submit-call`,
     `second-submit-receipt`).
 
-The check `environment-stub-starts` is the stub of the test itself, not a requirement.
+The check `environment-stub-ready` is the stub of the test itself, not a requirement.
 
 ### Requirements for a mountable environment
 
@@ -208,17 +218,17 @@ Each item names the `conform environment` check that tests it.
    (`catalog-json`).
 2. The document validates as an `environment_catalog` under `validate_catalog` (`catalog-valid`).
 3. The image starts with the three variables, `ENV_CONFIG` as the first variant, seed 1, and
-   the difficulty examples, and the healthcheck passes within 30 s (`environment-starts`).
+   the difficulty examples, and the first record of `records.jsonl` in the mounted telemetry
+   directory is `ready` within 30 s of start (`environment-ready`).
 4. `GET /` on port `8000` replies 200 (`environment-url`). `GET /control/` replies 404
    (`no-control`).
 5. After those requests, `records.jsonl` exists in the telemetry directory (`records-file`) and
-   holds at least one record per request, each valid as a `record` (`records-lines`), `seq` in
-   order (`records-seq`), each with the arm key (`records-id`), every measurement declared
-   (`measurement-declared`).
-6. `GET /health` replies 200 (`health-route`) and leaves no record (`health-silent`).
-7. After `docker stop`, the last `terminal` exists (`terminal-file`), validates
-   (`terminal-valid`), has a numeric `score` (`terminal-score`), and its `detail` is not null
-   (`terminal-detail`).
+   holds `ready` and at least one record per request, each valid as a `record`
+   (`records-lines`), `seq` in order (`records-seq`), each with the arm key (`records-id`),
+   every measurement declared (`measurement-declared`).
+6. After `docker stop`, `ready` appears once in the stream (`ready-once`); the last `terminal`
+   exists (`terminal-file`), validates (`terminal-valid`), has a numeric `score`
+   (`terminal-score`), and its `detail` is not null (`terminal-detail`).
 
 ## Version rule
 
@@ -226,6 +236,17 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. The two reserved payloads carry none; their envelope does. A
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
+
+## Changes to 0.7.0 (B17 step 1)
+
+Readiness is a record. `ready` is the third reserved event name: the payload is `{}`, written
+exactly once, as the first record of the stream, after the listener is bound and before the first
+request. The library has `.ready()`; `emit` refuses the name. The `HEALTHCHECK` of both images
+and the `/health` route of the environment leave: no image declares a probe, and the environment
+records every request it receives. `conform` waits for the record in the mounted telemetry
+directory, as the harness does: `system-ready` and `environment-ready` replace `system-starts` and
+`environment-starts`; `ready-once` is new; `health-route` and `health-silent` leave. The example
+record files start with a `ready` record. No other schema field changed.
 
 ## Changes to 0.6.1 (the health route)
 
@@ -327,10 +348,19 @@ trace call is a reader of that file. No schema field changed. Only the version n
     (0.6.0).
 23. The stub failure modes are named for what they break: `failed-terminal` and, for the
     environment, `keep-example-key` (0.6.0).
-25. The probe is a route, `/health`, not a header or an address: the probe and the agent share
-    one network namespace, so a route is the one thing that tells them apart. An agent that
-    calls it is not recorded either; the route carries no puzzle state (0.6.1).
-26. `health-silent` counts the records before and after one probe call, so the check needs no
-    knowledge of the payload (0.6.1).
 24. `work_order` and `work_result` stay as schemas: a system may put them in a payload, and the
     example does. The harness validates no payload against them (0.6.0).
+25. The `ready` payload is constrained inside the `record` schema, by `if` and `then` on `event`
+    as the two payload schemas are, but with no schema file of its own: an empty object needs
+    none, and `SCHEMA_NAMES` stays the list of messages with a shape (0.7.0).
+26. `Telemetry.ready()` raises `ValueError` when any record was written before it. The contract
+    says `ready` is first and once; a library that let a second call through would hide the
+    fault until `conform` or the harness found it (0.7.0).
+27. `wait_ready` reads the first complete line of the file and decides on it at once: a first
+    record that is not `ready` fails the check without waiting for the timeout. The
+    `ready-once` check counts at the end of the stream, after `ended` for a system and after
+    the stop for an environment (0.7.0).
+28. The stub check of `conform system` is `environment-stub-ready`, not a requirement of the
+    image under test (0.7.0).
+29. The stub modes are `no-ready` (both stubs) and `ready-twice` (the system stub, which writes
+    the second record by hand, as a system that writes the shape by hand would) (0.7.0).

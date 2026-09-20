@@ -1,11 +1,10 @@
-"""The environment stub: `catalog`, one page at `/`, the health route, and the record file.
+"""The environment stub: `catalog`, one page at `/`, and the record file.
 
 The startup script of the image gives it the flags. It serves one port. It has no `/control`
-route. `GET /health` is the probe: it replies 200 and leaves no record. Through the library
-`Telemetry` it writes one `request` record per request, the `progress` measurement its
-catalog declares, and a `terminal` after each request of the agent and at stop. Failure modes:
-`--mode keep-example-key` keys every record with the example key; `--mode record-health`
-records the probe as a request.
+route. Through the library `Telemetry` it writes `ready` after the bind, one `request` record
+per request, the `progress` measurement its catalog declares, and a `terminal` after each
+request of the agent and at stop. Failure modes: `--mode keep-example-key` keys every record
+with the example key; `--mode no-ready` writes no `ready` record.
 """
 
 import argparse
@@ -26,7 +25,7 @@ parser.add_argument("--telemetry-dir")
 parser.add_argument("--host", default="0.0.0.0")
 parser.add_argument("--port", type=int, default=8000)
 parser.add_argument("--log", help="each request goes here, one JSON line")
-parser.add_argument("--mode", choices=["ok", "keep-example-key", "record-health"], default="ok")
+parser.add_argument("--mode", choices=["ok", "keep-example-key", "no-ready"], default="ok")
 args = parser.parse_args()
 state = {"agent_requests": 0}
 lock = threading.Lock()
@@ -54,12 +53,6 @@ class Handler(JsonHandler):
 
     def do_GET(self) -> None:
         self.note()
-        if self.path == "/health":
-            if args.mode == "record-health":
-                # The failure mode: a probe recorded as a request of the agent.
-                with lock:
-                    telemetry.emit("request", {"method": "GET", "path": self.path, "status": 200})
-            return self.reply(200, b"ok\n", "text/plain; charset=utf-8")
         with lock:
             if self.path.startswith("/control"):
                 status, body = 404, b""
@@ -105,4 +98,7 @@ else:
     telemetry = Telemetry(args.telemetry_dir, key)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    if args.mode != "no-ready":
+        telemetry.ready()
+    server.serve_forever()

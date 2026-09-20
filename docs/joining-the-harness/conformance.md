@@ -33,14 +33,15 @@ The checks run in this order and stop at the first failure.
 | Check | Meaning |
 | --- | --- |
 | `catalog-command`, `catalog-json`, `catalog-valid` | `docker run <image> catalog` exits 0, prints one JSON document, and it validates as a `system_catalog` under `validate_catalog`. |
-| `environment-stub-starts` | The stub of the test itself started. Not a requirement of the image. |
-| `system-starts` | The image starts with the five variables and its healthcheck passes within 30 s. |
+| `environment-stub-ready` | The stub of the test itself wrote `ready`. Not a requirement of the image. |
+| `system-ready` | The image starts with the five variables, and the first record of `records.jsonl` in the mounted telemetry directory is `ready` within 30 s. A first record that is not `ready` fails at once. |
 | `config-file` | `/etc/telos/config.json` exists, owned by root, read-only. |
 | `submit-call`, `receipt-valid`, `receipt-id` | The submit call with the example configuration (`null_form` in every slot, the standard controls) replies 201 with a `submission_receipt` for the submitted key, which is `ARM_KEY`. |
 | `result-call`, `result-valid` | Each result call replies 200 with a `submission_result`. |
 | `alive`, `ended` | The container stays alive until the result is `ended`, and it is `ended` before the timeout. |
 | `records-file`, `records-lines`, `records-seq`, `records-id` | `records.jsonl` exists after `ended`; every line validates as a `record` with its reserved payload; `seq` is 0, 1, 2, ... in order; every `key` is the submitted key. |
 | `measurement-declared` | Every `measurement` name is in the catalog. |
+| `ready-once` | `ready` appears exactly once in the stream. |
 | `terminal-status` | The last `terminal` exists and its status is not `failed`. |
 | `second-submit-call`, `second-submit-receipt` | A second submission replies 201 with a valid receipt. |
 
@@ -49,10 +50,10 @@ The checks run in this order and stop at the first failure.
 | Check | Meaning |
 | --- | --- |
 | `catalog-command`, `catalog-json`, `catalog-valid` | As above, for an `environment_catalog`. |
-| `environment-starts` | The image starts with the three variables, `ENV_CONFIG` as the first variant, seed 1, and the difficulty examples; the healthcheck passes within 30 s. |
+| `environment-ready` | The image starts with the three variables, `ENV_CONFIG` as the first variant, seed 1, and the difficulty examples; the first record of `records.jsonl` in the mounted telemetry directory is `ready` within 30 s. |
 | `environment-url`, `no-control` | `GET /` on port 8000 replies 200; `GET /control/` replies 404. |
-| `records-file`, `records-lines`, `records-seq`, `records-id`, `measurement-declared` | After those requests, `records.jsonl` exists and holds at least one record per request, each valid, `seq` in order, each with the arm key, every measurement declared. |
-| `health-route`, `health-silent` | `GET /health` replies 200 and leaves no record: the count of records is the same before and after the call. |
+| `records-file`, `records-lines`, `records-seq`, `records-id`, `measurement-declared` | After those requests, `records.jsonl` exists and holds `ready` and at least one record per request, each valid, `seq` in order, each with the arm key, every measurement declared. |
+| `ready-once` | After `docker stop`, `ready` appears exactly once in the stream. |
 | `terminal-file`, `terminal-valid`, `terminal-score`, `terminal-detail` | After `docker stop`, the last `terminal` exists, validates, has a numeric `score`, and its `detail` is not null. |
 
 ## How to read a failure

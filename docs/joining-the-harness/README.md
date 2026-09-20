@@ -7,9 +7,9 @@ about either. It knows the contracts of this package, and it mounts any image th
 
 | Page | What it says |
 | --- | --- |
-| [The system repository](system-repo.md) | The image, the five variables, the startup script, the configuration file, the front, the two calls, the catalog, the records file, the terminal. |
-| [The test environment](test-environment.md) | The image, the three variables, the one listener, the catalog, the records file, the measurements, the terminal. |
-| [The telemetry](telemetry.md) | The envelope, the two reserved records, the roles, the library with its three calls, and what the harness does with each. |
+| [The system repository](system-repo.md) | The image, the five variables, the startup script, the configuration file, the front, the ready record, the two calls, the catalog, the records file, the terminal. |
+| [The test environment](test-environment.md) | The image, the three variables, the one listener, the ready record, the catalog, the records file, the measurements, the terminal. |
+| [The telemetry](telemetry.md) | The envelope, the three reserved records, the roles, the library with its four calls, and what the harness does with each. |
 | [The conformance test](conformance.md) | How to build and run `conform`, what each check means, and how to read a failure. |
 
 ## What every image must do
@@ -20,13 +20,15 @@ about either. It knows the contracts of this package, and it mounts any image th
 2. **Print its catalog.** `docker run --rm <image> catalog` prints one JSON document and exits
    0. It starts no server and calls no model. The catalog declares what exists: the forms or
    the variants, and the measurements the image writes, each with a role.
-3. **Answer the probe silently.** An environment replies 200 to `GET /health` and records
-   nothing for it. The image's `HEALTHCHECK` calls that route. A probe is not a request of
-   the agent.
+3. **Say `ready` first.** Once its listener is bound, and before it serves its first request,
+   the container writes one `ready` record as the first record of its stream. That is how the
+   harness knows the container can take the prompt. No image declares a Docker probe and no
+   environment serves a probe route: every request an environment receives is a request of
+   the agent, and it records every one.
 4. **Write one file.** Every record the container writes goes to `<TELEMETRY_DIR>/records.jsonl`
    through one envelope: `contract_version`, `key`, `seq`, `time`, `event`, `payload`. The
    key is the arm key the harness hands in as `ARM_KEY`. The payload is the repository's own
-   JSON. Two event names are reserved, `measurement` and `terminal`.
+   JSON. Three event names are reserved, `ready`, `measurement`, and `terminal`.
 5. **End with a terminal.** The last word of a container is a `terminal` record: its status,
    whether it completed, and its score. The environment gives the score; the system gives
    null. The harness reads `status`, `completed`, and `score` and nothing else inside any
@@ -35,13 +37,13 @@ about either. It knows the contracts of this package, and it mounts any image th
    `telos-contracts conform environment --image <image>` exits 0. That is the whole test of
    mountability. A failing image is not mounted.
 
-The burden of a repository is to name its measurements and call three functions of the client
-library, `Telemetry`: `emit`, `measure`, `terminal`. It designs no table and no schema. The
+The burden of a repository is to name its measurements and call four functions of the client
+library, `Telemetry`: `ready`, `emit`, `measure`, `terminal`. It designs no table and no schema. The
 harness stores every record and draws every measurement by its role.
 
 ## Where the rules live
 
 The schemas in `schemas/` are the one source of truth; `CONTRACTS.md` at the root of this
 package summarizes them and lists the checks. The harness is `telos-experiment-harness`; its
-README links here. The design is brief B16 of the program, `briefs/B16-measurement-flow.md`,
-and the drawn page `measurement-flow.html` next to this file.
+README links here. The design is briefs B16 and B17 of the program, `briefs/B16-measurement-flow.md` and
+`briefs/B17-readiness-record.md`, and the drawn page `measurement-flow.html` next to this file.

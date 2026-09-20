@@ -16,14 +16,16 @@ FAILURE_MODES = {
     "invalid-line": "records-lines",
     "failed-terminal": "terminal-status",
     "config-writable": "config-file",
+    "no-ready": "system-ready",
+    "ready-twice": "ready-once",
 }
 
 
 @pytest.fixture(scope="session")
 def images() -> dict[str, dict[str, str]]:
-    """The stub images: `ok`, each failure mode, `keep-example-key`, and `record-health`."""
+    """The stub images: `ok`, each failure mode, and `keep-example-key`."""
     built = {"ok": build_stubs("ok")}
-    for mode in (*FAILURE_MODES, "keep-example-key", "record-health"):
+    for mode in (*FAILURE_MODES, "keep-example-key"):
         built[mode] = build_stubs(mode, tag_suffix=f"-{mode}")
     return built
 
@@ -52,10 +54,10 @@ def test_conform_environment_fails_when_the_records_name_another_key(images, cap
     assert "FAIL records-id:" in capsys.readouterr().out
 
 
-def test_conform_environment_fails_when_the_probe_is_recorded(images, capsys):
-    argv = ["conform", "environment", "--image", images["record-health"]["environment"]]
+def test_conform_environment_fails_when_no_ready_record_is_written(images, capsys):
+    argv = ["conform", "environment", "--image", images["no-ready"]["environment"]]
     assert main(argv) == 1
-    assert "FAIL health-silent:" in capsys.readouterr().out
+    assert "FAIL environment-ready:" in capsys.readouterr().out
 
 
 def test_conform_fails_when_the_image_does_not_exist(capsys):
@@ -69,4 +71,4 @@ def test_conform_system_rejects_an_environment_catalog(images, capsys):
 
 
 def test_the_default_stub_tags_carry_the_contract_version():
-    assert STUB_IMAGES["system"].endswith(":0.6.1")
+    assert STUB_IMAGES["system"].endswith(":0.7.0")

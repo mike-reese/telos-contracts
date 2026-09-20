@@ -12,7 +12,5 @@ COPY telos_contracts /app/telos_contracts
 ENV PYTHONPATH=/app PYTHONUNBUFFERED=1
 ARG MODE=ok
 ENV STUB_MODE=$MODE
-HEALTHCHECK --interval=1s --timeout=2s --retries=30 \
-  CMD python -c "import socket; socket.create_connection(('localhost', 8090), 1).close()"
 ENTRYPOINT ["/app/telos_contracts/stubs/start-system.sh"]
 CMD ["serve"]

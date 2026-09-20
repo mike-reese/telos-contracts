@@ -145,32 +145,47 @@ def run_catalog(checks: Checks, image: str, kind: str) -> dict:
     return catalog
 
 
-def container_state(container: str) -> tuple[str, str]:
-    """The status of the container and of its healthcheck (empty when it has none)."""
-    out = docker(
-        "inspect", "-f", "{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}",
-        container,
-    )  # fmt: skip
-    parts = out.split()
-    return parts[0], parts[1] if len(parts) > 1 else ""
+def container_state(container: str) -> str:
+    """The status of the container: `created`, `running`, `exited`, ..."""
+    return docker("inspect", "-f", "{{.State.Status}}", container).strip()
 
 
-def wait_healthy(checks: Checks, name: str, container: str) -> None:
-    """Wait until the healthcheck of the container says healthy."""
+def first_record(telemetry_dir: Path) -> str | None:
+    """The first line of `records.jsonl`, or None when the file has no complete line yet."""
+    path = telemetry_dir / RECORD_FILE
+    if not path.is_file():
+        return None
+    first, newline, _ = path.read_text(encoding="utf-8").partition("\n")
+    return first if newline else None
+
+
+def wait_ready(checks: Checks, name: str, telemetry_dir: Path, container: str) -> None:
+    """Wait until the first record of the container is `ready` (`<name>-ready`).
+
+    The check fails when the first record is not `ready`, when the container exited before it
+    wrote one, or after START_TIMEOUT_S.
+    """
     deadline = time.monotonic() + START_TIMEOUT_S
     while time.monotonic() < deadline:
-        status, health = container_state(container)
-        if status == "exited":
+        line = first_record(telemetry_dir)
+        if line is not None:
+            try:
+                record = json.loads(line)
+                event = record["event"] if isinstance(record, dict) else None
+            except (json.JSONDecodeError, KeyError):
+                event = None
+            checks.check(
+                f"{name}-ready",
+                event == "ready",
+                f"the first record of the {name} is not ready: {line[:200]}",
+            )
+            return
+        if container_state(container) == "exited":
             logs = docker("logs", "--tail", "5", container, check=False).strip().splitlines()
             last = logs[-1] if logs else ""
-            checks.fail(f"{name}-starts", f"the {name} exited before it was healthy: {last[:200]}")
-        if status == "running" and not health:
-            checks.fail(f"{name}-starts", f"the {name} image has no HEALTHCHECK")
-        if health == "healthy":
-            checks.ok(f"{name}-starts")
-            return
+            checks.fail(f"{name}-ready", f"the {name} exited before it wrote ready: {last[:200]}")
         time.sleep(POLL_INTERVAL_S)
-    checks.fail(f"{name}-starts", f"the {name} was not healthy after {START_TIMEOUT_S} s")
+    checks.fail(f"{name}-ready", f"the {name} wrote no record in {START_TIMEOUT_S} s")
 
 
 def exec_http(
@@ -273,6 +288,12 @@ def check_records(
     return records
 
 
+def check_ready_once(checks: Checks, records: list[dict]) -> None:
+    """`ready` appears exactly once in the stream (`ready-once`)."""
+    count = [record.get("event") for record in records].count("ready")
+    checks.check("ready-once", count == 1, f"the stream holds {count} ready records, not 1")
+
+
 def last_terminal(records: list[dict]) -> dict | None:
     """The payload of the last `terminal` record, or None when there is none."""
     terminals = [record["payload"] for record in records if record["event"] == "terminal"]
@@ -345,8 +366,8 @@ def conform_system(
                 "-v", f"{environment_dir}:/telemetry",
                 environment_image,
             )  # fmt: skip
-            wait_healthy(checks, "environment-stub", environment)
-            wait_healthy(checks, "system", system)
+            wait_ready(checks, "environment-stub", environment_dir, environment)
+            wait_ready(checks, "system", telemetry_dir, system)
             stat = docker("exec", system, "stat", "-c", "%U %a", CONFIG_PATH, check=False).split()
             checks.check(
                 "config-file",
@@ -359,7 +380,7 @@ def conform_system(
             deadline = time.monotonic() + timeout_s
             result = None
             while True:
-                if container_state(system)[0] != "running":
+                if container_state(system) != "running":
                     checks.fail("alive", "the system container exited before the result was ended")
                 status, _, raw = exec_http(system, "GET", result_url)
                 checks.check(
@@ -378,6 +399,7 @@ def conform_system(
             checks.ok("alive")
             checks.ok("ended")
             records = check_records(checks, read_records(checks, telemetry_dir), key, catalog)
+            check_ready_once(checks, records)
             terminal = last_terminal(records)
             checks.check("terminal-status", terminal is not None, "no terminal record")
             checks.check(
@@ -422,36 +444,26 @@ def conform_environment(image: str) -> Checks:
                 "-v", f"{telemetry_dir}:/telemetry",
                 image,
             )  # fmt: skip
-            wait_healthy(checks, "environment", environment)
+            wait_ready(checks, "environment", telemetry_dir, environment)
             status, _ = probe_http(environment, "GET", f"{base}/")
             checks.check("environment-url", status == 200, f"GET / replied {said(status)}, not 200")
             status, _ = probe_http(environment, "GET", f"{base}/control/")
             checks.check(
                 "no-control", status == 404, f"GET /control/ replied {said(status)}, not 404"
             )
-            lines = read_records(checks, telemetry_dir)
-            check_records(checks, lines, key, catalog, at_least=2)
-            before = len(lines)
-            status, _ = probe_http(environment, "GET", f"{base}/health")
-            checks.check(
-                "health-route", status == 200, f"GET /health replied {said(status)}, not 200"
-            )
-            after = len(read_records(checks, telemetry_dir))
-            checks.check(
-                "health-silent",
-                after == before,
-                f"the probe GET /health left {after - before} record(s); a probe leaves none",
-            )
+            check_records(checks, read_records(checks, telemetry_dir), key, catalog, at_least=3)
             docker("stop", "-t", "10", environment)
             lines = (telemetry_dir / RECORD_FILE).read_text(encoding="utf-8").splitlines()
-            terminals = []
+            records = []
             for line in lines:
                 try:
                     record = json.loads(line)
                 except json.JSONDecodeError:
                     continue
-                if isinstance(record, dict) and record.get("event") == "terminal":
-                    terminals.append(record)
+                if isinstance(record, dict):
+                    records.append(record)
+            check_ready_once(checks, records)
+            terminals = [record for record in records if record.get("event") == "terminal"]
             checks.check("terminal-file", bool(terminals), "no terminal record after the stop")
             checks.valid("terminal-valid", "record", terminals[-1])
             terminal = terminals[-1]["payload"]

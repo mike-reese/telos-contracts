@@ -1,8 +1,9 @@
 """The system stub: `catalog`, the two `/interface` calls, the record file, and the workspace.
 
 The startup script of the image gives it the flags. It reads no variable. It reads the
-configuration file once at start. Each accepted prompt replays the example records through
-the library `Telemetry`, keyed by the arm key. The failure modes are the `--mode` values.
+configuration file once at start. It writes `ready` after the bind. Each accepted prompt replays
+the example records after the `ready` one through the library `Telemetry`, keyed by the arm key.
+The failure modes are the `--mode` values.
 """
 
 import argparse
@@ -24,6 +25,8 @@ MODES = (
     "invalid-line",
     "failed-terminal",
     "config-writable",
+    "no-ready",
+    "ready-twice",
 )
 parser = argparse.ArgumentParser()
 parser.add_argument("action", nargs="?", choices=["catalog", "serve"], default="serve")
@@ -54,7 +57,7 @@ def example_records() -> list[dict]:
 
 def write_records() -> None:
     """Replay the example records through the library. The loop of the stub is instant."""
-    records = example_records()
+    records = [record for record in example_records() if record["event"] != "ready"]
     if args.mode == "exit-after-receipt":
         records = records[: len(records) // 2]  # no terminal
     for record in records:
@@ -120,4 +123,10 @@ else:
             parser.error(f"--{flag.replace('_', '-')} is required")
     validate("configuration", json.loads(args.config.read_text(encoding="utf-8")))
     telemetry = Telemetry(args.telemetry_dir, args.arm_key)
-    ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    if args.mode != "no-ready":
+        telemetry.ready()
+    if args.mode == "ready-twice":
+        # A system that writes the shape by hand and says ready a second time.
+        telemetry._write("ready", {})
+    server.serve_forever()

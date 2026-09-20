@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.6.1"
+      "const": "0.7.0"
     },
     "goal": {
       "type": "string",

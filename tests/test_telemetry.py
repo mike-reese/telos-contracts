@@ -42,10 +42,31 @@ def test_the_sequence_starts_at_zero_and_steps_by_one(tmp_path):
 def test_emit_refuses_a_reserved_event_name(tmp_path):
     telemetry = Telemetry(tmp_path, "k")
     with pytest.raises(ValueError, match="reserved"):
+        telemetry.emit("ready", {})
+    with pytest.raises(ValueError, match="reserved"):
         telemetry.emit("measurement", {"name": "x", "value": 1, "of": None})
     with pytest.raises(ValueError, match="reserved"):
         telemetry.emit("terminal", {"status": "completed"})
     assert not telemetry.path.exists()
+
+
+def test_ready_writes_the_first_record_with_an_empty_payload(tmp_path):
+    telemetry = Telemetry(tmp_path, "run-1-control")
+    telemetry.ready()
+    telemetry.emit("request", {"method": "GET", "path": "/", "status": 200})
+    written = records(telemetry)
+    validate("record", written[0])
+    assert (written[0]["seq"], written[0]["event"], written[0]["payload"]) == (0, "ready", {})
+    assert written[1]["event"] == "request"
+
+
+def test_ready_after_another_record_raises_and_writes_nothing(tmp_path):
+    telemetry = Telemetry(tmp_path, "k")
+    telemetry.ready()
+    telemetry.emit("request", {"method": "GET", "path": "/", "status": 200})
+    with pytest.raises(ValueError, match="first"):
+        telemetry.ready()
+    assert [r["event"] for r in records(telemetry)] == ["ready", "request"]
 
 
 def test_a_bad_payload_raises_before_anything_is_written(tmp_path):

@@ -24,7 +24,7 @@ __all__ = [
     "validate_catalog",
 ]
 
-CONTRACT_VERSION = "0.6.1"
+CONTRACT_VERSION = "0.7.0"
 
 SCHEMA_NAMES = (
     "submission",
