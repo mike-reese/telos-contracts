@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Measurement Flow</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+:root{
+  --bg:#F2F4F3; --panel:#FFFFFF; --ink:#1A1F1D; --muted:#5B6662; --rule:#C9D0CD;
+  --harness:#0E6E66; --harness-bg:#E1F1EE;
+  --repo:#A65A0A; --repo-bg:#FBEBD6;
+  --open:#1F5E9E; --open-bg:#E2ECF7;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --sans:"IBM Plex Sans",system-ui,"Segoe UI",Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+  --bg:#151918; --panel:#1E2422; --ink:#E6EAE8; --muted:#9AA6A1; --rule:#3A4441;
+  --harness:#5AC8BC; --harness-bg:#12332F;
+  --repo:#F0A853; --repo-bg:#3A2A14;
+  --open:#7FB3F0; --open-bg:#17293D;
+}}
+:root[data-theme="dark"]{
+  --bg:#151918; --panel:#1E2422; --ink:#E6EAE8; --muted:#9AA6A1; --rule:#3A4441;
+  --harness:#5AC8BC; --harness-bg:#12332F;
+  --repo:#F0A853; --repo-bg:#3A2A14;
+  --open:#7FB3F0; --open-bg:#17293D;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans);padding-block:32px;padding-inline:20px}
+main{max-width:1080px;margin:0 auto;display:grid;gap:40px}
+h1{font-size:26px;margin:0 0 6px;text-wrap:balance}
+h2{font-size:18px;margin:0 0 4px;text-wrap:balance}
+p{max-width:70ch;margin:0}
+.lede{color:var(--muted)}
+section{display:grid;gap:12px}
+figure{margin:0;background:var(--panel);border:1px solid var(--rule);padding:16px;overflow-x:auto}
+figcaption{font-size:13px;color:var(--muted);margin-top:10px;max-width:80ch}
+svg{max-width:100%;height:auto;display:block;font-family:var(--sans)}
+code{font:13px var(--mono)}
+.legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px;color:var(--muted)}
+.legend span{display:inline-flex;align-items:center;gap:8px}
+.sw{width:14px;height:14px;border:1.5px solid;display:inline-block}
+.sw.repo{border-color:var(--repo);background:var(--repo-bg)}
+.sw.harness{border-color:var(--harness);background:var(--harness-bg)}
+.sw.open{border-color:var(--open);background:var(--open-bg)}
+.owners{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+@media (max-width:760px){.owners{grid-template-columns:1fr}}
+.owner{border:1.5px solid;padding:12px 14px;font-size:14px;line-height:1.45}
+.owner h3{margin:0 0 6px;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+.owner.repo{border-color:var(--repo);background:var(--repo-bg)}
+.owner.repo h3{color:var(--repo)}
+.owner.harness{border-color:var(--harness);background:var(--harness-bg)}
+.owner.harness h3{color:var(--harness)}
+.owner.open{border-color:var(--open);background:var(--open-bg)}
+.owner.open h3{color:var(--open)}
+.owner ul{margin:0;padding-left:18px}
+.owner li{margin:3px 0}
+.steps{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+@media (max-width:900px){.steps{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){.steps{grid-template-columns:1fr}}
+.step{background:var(--panel);border:1px solid var(--rule);padding:12px 14px;display:grid;gap:8px;align-content:start}
+.step h3{margin:0;font-size:13px}
+.step .who{font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.who.repo{color:var(--repo)} .who.harness{color:var(--harness)} .who.open{color:var(--open)}
+pre{margin:0;font:12.5px/1.5 var(--mono);white-space:pre;overflow-x:auto;background:var(--bg);border:1px solid var(--rule);padding:10px 12px}
+pre .k{color:var(--harness)} pre .r{color:var(--repo)} pre .o{color:var(--open)} pre .c{color:var(--muted)}
+table{border-collapse:collapse;font-size:13.5px;background:var(--panel);border:1px solid var(--rule);width:100%}
+th,td{border-bottom:1px solid var(--rule);padding:7px 10px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;white-space:nowrap}
+td code{white-space:nowrap}
+.wrap{overflow-x:auto}
+.facts{padding-left:18px;margin:0;max-width:80ch}
+.facts li{margin:4px 0}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Measurement Flow</h1>
+  <p class="lede">How a system repo or a test environment gets its numbers into the harness without the harness knowing what the numbers mean. Three moments: build time, run time, view time. The colors say who owns each part.</p>
+  <div class="legend" style="margin-top:12px">
+    <span><i class="sw repo"></i>the repo owns it</span>
+    <span><i class="sw harness"></i>the harness enforces it</span>
+    <span><i class="sw open"></i>open content, stored as is</span>
+  </div>
+</header>
+
+<section>
+  <h2>Who owns what</h2>
+  <div class="owners">
+    <div class="owner repo">
+      <h3>The repo</h3>
+      <ul>
+        <li>Names its measurements in its catalog</li>
+        <li>Calls <code>measure(name, value)</code> and <code>emit(event, payload)</code></li>
+        <li>Writes one terminal record at the end</li>
+        <li>Designs no table, no schema</li>
+      </ul>
+    </div>
+    <div class="owner harness">
+      <h3>The harness</h3>
+      <ul>
+        <li>Ships the client library</li>
+        <li>Hands the arm key in at launch</li>
+        <li>Validates the envelope header</li>
+        <li>Stores three generic tables</li>
+        <li>Acts on three fields only: score, completed, status</li>
+      </ul>
+    </div>
+    <div class="owner open">
+      <h3>The payload</h3>
+      <ul>
+        <li>JSON the repo chose</li>
+        <li>Never parsed by the harness</li>
+        <li>Shown by the observer as the catalog points</li>
+        <li>Changes with the repo, not the harness</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>Run time: one call becomes one row</h2>
+  <figure>
+    <svg viewBox="0 0 1060 300" role="img" aria-label="A repo calls the client library, the library appends an envelope record with the arm key, the harness validates the header and writes one row into one of three generic tables">
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+          <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
+        </marker>
+      </defs>
+      <g fill="none" stroke="currentColor" stroke-width="1.4" font-size="12">
+        <!-- launch arrow: harness hands the key in -->
+        <rect x="20" y="20" width="200" height="44" fill="var(--harness-bg)" stroke="var(--harness)"/>
+        <text x="120" y="38" text-anchor="middle" fill="var(--ink)" stroke="none" font-weight="600">harness launches the container</text>
+        <text x="120" y="54" text-anchor="middle" fill="var(--muted)" stroke="none">variable: ARM_KEY = run-…-control</text>
+        <path d="M120 64 V118" marker-end="url(#arr)" stroke="var(--harness)"/>
+        <text x="128" y="96" fill="var(--muted)" stroke="none">the key</text>
+
+        <!-- repo code -->
+        <rect x="20" y="120" width="200" height="70" fill="var(--repo-bg)" stroke="var(--repo)"/>
+        <text x="120" y="142" text-anchor="middle" fill="var(--ink)" stroke="none" font-weight="600">repo code</text>
+        <text x="120" y="160" text-anchor="middle" fill="var(--ink)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11.5">measure("stages_completed", 2)</text>
+        <text x="120" y="176" text-anchor="middle" fill="var(--muted)" stroke="none">in the container</text>
+        <path d="M220 155 H268" marker-end="url(#arr)"/>
+        <text x="244" y="147" text-anchor="middle" fill="var(--muted)" stroke="none">calls</text>
+
+        <!-- client library -->
+        <rect x="270" y="120" width="180" height="70" fill="var(--harness-bg)" stroke="var(--harness)"/>
+        <text x="360" y="142" text-anchor="middle" fill="var(--ink)" stroke="none" font-weight="600">client library</text>
+        <text x="360" y="160" text-anchor="middle" fill="var(--muted)" stroke="none">shipped by the harness</text>
+        <text x="360" y="176" text-anchor="middle" fill="var(--muted)" stroke="none">adds key, seq, time</text>
+        <path d="M450 155 H498" marker-end="url(#arr)"/>
+        <text x="474" y="147" text-anchor="middle" fill="var(--muted)" stroke="none">appends</text>
+
+        <!-- envelope record -->
+        <rect x="500" y="100" width="210" height="110" fill="var(--panel)" stroke="currentColor" stroke-dasharray="4 3"/>
+        <text x="605" y="120" text-anchor="middle" fill="var(--ink)" stroke="none" font-weight="600">one envelope record</text>
+        <text x="512" y="140" fill="var(--harness)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11">key seq time event</text>
+        <text x="512" y="156" fill="var(--harness)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11">= measurement</text>
+        <text x="512" y="176" fill="var(--open)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11">payload {name, value}</text>
+        <text x="605" y="200" text-anchor="middle" fill="var(--muted)" stroke="none">in the container's own mount</text>
+        <path d="M710 155 H758" marker-end="url(#arr)"/>
+        <text x="734" y="147" text-anchor="middle" fill="var(--muted)" stroke="none">reads</text>
+
+        <!-- harness ingest -->
+        <rect x="760" y="120" width="140" height="70" fill="var(--harness-bg)" stroke="var(--harness)"/>
+        <text x="830" y="142" text-anchor="middle" fill="var(--ink)" stroke="none" font-weight="600">harness ingest</text>
+        <text x="830" y="160" text-anchor="middle" fill="var(--muted)" stroke="none">validates the header</text>
+        <text x="830" y="176" text-anchor="middle" fill="var(--muted)" stroke="none">routes by event</text>
+
+        <!-- three tables -->
+        <path d="M900 140 H948 V56 H958" marker-end="url(#arr)" stroke="var(--harness)"/>
+        <path d="M900 155 H958" marker-end="url(#arr)" stroke="var(--harness)"/>
+        <path d="M900 170 H948 V254 H958" marker-end="url(#arr)" stroke="var(--harness)"/>
+        <rect x="960" y="36" width="90" height="40" fill="var(--harness-bg)" stroke="var(--harness)"/>
+        <text x="1005" y="60" text-anchor="middle" fill="var(--ink)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11.5">events</text>
+        <rect x="960" y="135" width="90" height="40" fill="var(--harness-bg)" stroke="var(--harness)" stroke-width="2.2"/>
+        <text x="1005" y="159" text-anchor="middle" fill="var(--ink)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11.5" font-weight="500">measurements</text>
+        <rect x="960" y="234" width="90" height="40" fill="var(--harness-bg)" stroke="var(--harness)"/>
+        <text x="1005" y="258" text-anchor="middle" fill="var(--ink)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11.5">terminals</text>
+      </g>
+    </svg>
+    <figcaption>The repo makes one call. The library stamps the key the harness handed in, a sequence number, and a time, and appends the record. The harness validates the header, never the payload, and routes the record by its event name into one of three tables. The bold one is where this call lands.</figcaption>
+  </figure>
+</section>
+
+<section>
+  <h2>The same number at each moment</h2>
+  <p class="lede">A toy test environment with stages. Follow <code>stages_completed</code> from the catalog to the screen. The order is real: each step needs the one before it.</p>
+  <div class="steps">
+    <div class="step">
+      <div class="who repo">1 · Build time · the repo</div>
+      <h3>The catalog names the measurement</h3>
+<pre><span class="c"># environment catalog</span>
+<span class="r">measurements</span>:
+  - name: <span class="r">stages_completed</span>
+    kind: count
+    role: <span class="k">progress</span>
+  - name: <span class="r">attempts_used</span>
+    kind: count</pre>
+      <p style="font-size:13px;color:var(--muted)">The name is the repo's. The <code>role</code> is a word from the harness's short list, so the observer knows how to draw it.</p>
+    </div>
+    <div class="step">
+      <div class="who repo">2 · Run time · the repo</div>
+      <h3>The code emits it</h3>
+<pre><span class="c"># inside the container</span>
+telemetry.<span class="r">measure</span>(
+  "stages_completed", 2)
+
+<span class="c"># the library appends</span>
+{<span class="k">"key"</span>: "run-…-control",
+ <span class="k">"seq"</span>: 51, <span class="k">"time"</span>: "…51Z",
+ <span class="k">"event"</span>: "measurement",
+ <span class="o">"payload"</span>: {"name":
+   "stages_completed",
+   "value": 2}}</pre>
+    </div>
+    <div class="step">
+      <div class="who harness">3 · Run time · the harness</div>
+      <h3>One row, no meaning</h3>
+      <div class="wrap">
+      <table>
+        <tr><th>arm</th><th>name</th><th>value</th><th>seq</th></tr>
+        <tr><td><code>control</code></td><td><code>stages_completed</code></td><td>1</td><td>30</td></tr>
+        <tr><td><code>control</code></td><td><code>stages_completed</code></td><td>2</td><td>51</td></tr>
+        <tr><td><code>control</code></td><td><code>attempts_used</code></td><td>3</td><td>51</td></tr>
+      </table>
+      </div>
+      <p style="font-size:13px;color:var(--muted)">The harness stores a name and a number over a sequence. It does not know what a stage is.</p>
+    </div>
+    <div class="step">
+      <div class="who open">4 · View time · the observer</div>
+      <h3>The catalog says how to draw it</h3>
+      <svg viewBox="0 0 260 74" role="img" aria-label="A strip of seven stage boxes, two filled, drawn from the progress measurement">
+        <g font-size="10" font-family="IBM Plex Sans, sans-serif">
+          <text x="0" y="12" fill="var(--muted)">role: progress → a strip, 2 of 7</text>
+          <rect x="0" y="22" width="32" height="26" fill="var(--harness)" stroke="var(--harness)"/>
+          <rect x="37" y="22" width="32" height="26" fill="var(--harness)" stroke="var(--harness)"/>
+          <rect x="74" y="22" width="32" height="26" fill="var(--panel)" stroke="var(--rule)"/>
+          <rect x="111" y="22" width="32" height="26" fill="var(--panel)" stroke="var(--rule)"/>
+          <rect x="148" y="22" width="32" height="26" fill="var(--panel)" stroke="var(--rule)"/>
+          <rect x="185" y="22" width="32" height="26" fill="var(--panel)" stroke="var(--rule)"/>
+          <rect x="222" y="22" width="32" height="26" fill="var(--panel)" stroke="var(--rule)"/>
+          <text x="0" y="66" fill="var(--muted)">no role → a plain line chart by name</text>
+        </g>
+      </svg>
+      <p style="font-size:13px;color:var(--muted)">The observer reads the catalog, finds the measurement with role <code>progress</code>, and draws it as steps. It never holds the name <code>stages_completed</code>.</p>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2>The three tables the harness keeps</h2>
+  <p class="lede">Generic on purpose. A new repo adds rows, never columns.</p>
+  <div class="wrap">
+  <table>
+    <tr><th>Table</th><th>Columns</th><th>One row is</th></tr>
+    <tr><td><code>events</code></td><td><code>run</code> <code>arm</code> <code>seq</code> <code>time</code> <code>event</code> <code>payload</code> (JSON)</td><td>anything the repo emitted that is not a measurement or a terminal record; the payload is stored as is</td></tr>
+    <tr><td><code>measurements</code></td><td><code>run</code> <code>arm</code> <code>name</code> <code>value</code> <code>seq</code> <code>time</code></td><td>one number, named by the repo, at one moment</td></tr>
+    <tr><td><code>terminals</code></td><td><code>run</code> <code>arm</code> <code>writer</code> <code>status</code> <code>completed</code> <code>score</code> <code>payload</code> (JSON)</td><td>the final word of one container; the three named columns are the only fields the harness acts on</td></tr>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>What this buys you</h2>
+  <ul class="facts">
+    <li><strong>A new toy repo changes no harness file.</strong> It names its measurements, calls the library, and writes a terminal record.</li>
+    <li><strong>Comparison stays possible.</strong> The verdict reads <code>score</code> from <code>terminals</code>. Every repo fills that column the same way.</li>
+    <li><strong>The stage strip is not puzzle code.</strong> It is "draw the progress-role measurement as steps". Any environment with a progress measurement gets it.</li>
+    <li><strong>The role list is the one thing to keep short.</strong> Something like <code>progress</code>, <code>cost</code>, <code>count</code>. Each role is a generic drawing the observer knows. Adding a role is a harness change; adding a name is not.</li>
+  </ul>
+</section>
+</main>
+</body>
+</html>
