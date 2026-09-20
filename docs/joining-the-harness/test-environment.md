@@ -8,8 +8,9 @@ mountable environment" names the check of each item.
 
 ## The image
 
-One Docker image. It declares a `HEALTHCHECK` on `GET /` of port `8000`. It needs no HTTP
-client of its own: the conformance test reaches it from a probe container.
+One Docker image. It declares a `HEALTHCHECK` on `GET /health` of port `8000`, the probe
+route: it replies 200 and leaves no record. It needs no HTTP client of its own: the
+conformance test reaches it from a probe container.
 
 ## The three variables
 
@@ -28,9 +29,11 @@ command instead. The puzzle starts at process start from `ENV_CONFIG`.
 ## The one listener
 
 One port, `8000`, the front of the environment. `GET /` replies 200. No `/control` route
-exists: `GET /control/` replies 404. Any address the environment can reach, the agent inside
-the system can reach, so the environment has no second port and no control call. The harness
-never calls the environment. It reads the records file.
+exists: `GET /control/` replies 404. `GET /health` replies 200 and is not a request of the
+agent: the environment records nothing for it. The probe and the agent share one network
+namespace, so the route is the one thing that tells them apart. Any address the environment
+can reach, the agent inside the system can reach, so the environment has no second port and
+no control call. The harness never calls the environment. It reads the records file.
 
 ## The catalog
 

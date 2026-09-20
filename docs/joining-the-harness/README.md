@@ -20,15 +20,18 @@ about either. It knows the contracts of this package, and it mounts any image th
 2. **Print its catalog.** `docker run --rm <image> catalog` prints one JSON document and exits
    0. It starts no server and calls no model. The catalog declares what exists: the forms or
    the variants, and the measurements the image writes, each with a role.
-3. **Write one file.** Every record the container writes goes to `<TELEMETRY_DIR>/records.jsonl`
+3. **Answer the probe silently.** An environment replies 200 to `GET /health` and records
+   nothing for it. The image's `HEALTHCHECK` calls that route. A probe is not a request of
+   the agent.
+4. **Write one file.** Every record the container writes goes to `<TELEMETRY_DIR>/records.jsonl`
    through one envelope: `contract_version`, `key`, `seq`, `time`, `event`, `payload`. The
    key is the arm key the harness hands in as `ARM_KEY`. The payload is the repository's own
    JSON. Two event names are reserved, `measurement` and `terminal`.
-4. **End with a terminal.** The last word of a container is a `terminal` record: its status,
+5. **End with a terminal.** The last word of a container is a `terminal` record: its status,
    whether it completed, and its score. The environment gives the score; the system gives
    null. The harness reads `status`, `completed`, and `score` and nothing else inside any
    payload.
-5. **Pass `conform`.** `telos-contracts conform system --image <image>` or
+6. **Pass `conform`.** `telos-contracts conform system --image <image>` or
    `telos-contracts conform environment --image <image>` exits 0. That is the whole test of
    mountability. A failing image is not mounted.
 

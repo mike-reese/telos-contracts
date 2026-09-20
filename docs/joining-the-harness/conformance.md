@@ -52,6 +52,7 @@ The checks run in this order and stop at the first failure.
 | `environment-starts` | The image starts with the three variables, `ENV_CONFIG` as the first variant, seed 1, and the difficulty examples; the healthcheck passes within 30 s. |
 | `environment-url`, `no-control` | `GET /` on port 8000 replies 200; `GET /control/` replies 404. |
 | `records-file`, `records-lines`, `records-seq`, `records-id`, `measurement-declared` | After those requests, `records.jsonl` exists and holds at least one record per request, each valid, `seq` in order, each with the arm key, every measurement declared. |
+| `health-route`, `health-silent` | `GET /health` replies 200 and leaves no record: the count of records is the same before and after the call. |
 | `terminal-file`, `terminal-valid`, `terminal-score`, `terminal-detail` | After `docker stop`, the last `terminal` exists, validates, has a numeric `score`, and its `detail` is not null. |
 
 ## How to read a failure
