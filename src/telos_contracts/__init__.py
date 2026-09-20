@@ -15,14 +15,16 @@ __all__ = [
     "CONTRACT_VERSION",
     "SCHEMA_NAMES",
     "CatalogError",
+    "Telemetry",
     "configuration_hash",
     "examples_dir",
     "load_schema",
+    "measurement_names",
     "validate",
     "validate_catalog",
 ]
 
-CONTRACT_VERSION = "0.5.0"
+CONTRACT_VERSION = "0.6.0"
 
 SCHEMA_NAMES = (
     "submission",
@@ -31,10 +33,9 @@ SCHEMA_NAMES = (
     "configuration",
     "work_order",
     "work_result",
-    "trace_event",
-    "system_report",
-    "outcome",
-    "environment_trace_event",
+    "record",
+    "measurement",
+    "terminal",
     "system_catalog",
     "environment_catalog",
 )
@@ -119,8 +120,10 @@ def validate_catalog(data: Any) -> str:
         _no_duplicate([p["name"] for p in data["difficulty"]], "difficulty params", "difficulty")
         for param in data["difficulty"]:
             _example_has_the_type(param, "difficulty")
+        _no_duplicate(measurement_names(data), "measurements", "measurements")
         return "environment_catalog"
     validate("system_catalog", data)
+    _no_duplicate(measurement_names(data), "measurements", "measurements")
     _no_duplicate([slot["name"] for slot in data["slots"]], "slots", "slots")
     for slot in data["slots"]:
         where = f"slot {slot['name']!r}"
@@ -138,6 +141,11 @@ def validate_catalog(data: Any) -> str:
             for param in form["params"]:
                 _example_has_the_type(param, f"{where} form {form['name']!r}")
     return "system_catalog"
+
+
+def measurement_names(catalog: dict[str, Any]) -> list[str]:
+    """Return the names of the measurements a catalog declares, in order."""
+    return [measurement["name"] for measurement in catalog["measurements"]]
 
 
 def configuration_hash(configuration: dict[str, Any]) -> str:
@@ -158,3 +166,6 @@ def configuration_hash(configuration: dict[str, Any]) -> str:
         allow_nan=False,
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+from telos_contracts.telemetry import Telemetry  # noqa: E402  (the library needs `validate`)

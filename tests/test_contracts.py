@@ -12,12 +12,14 @@ from telos_contracts import (
     SCHEMA_NAMES,
     configuration_hash,
     load_schema,
+    measurement_names,
     validate,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
 EPISODE = ROOT / "examples" / "episode-001"
 CATALOGS = ROOT / "examples" / "catalogs"
+WRITERS = ("system", "environment")
 EMBEDDED = ("work_order", "work_result")
 
 
@@ -25,18 +27,17 @@ def read_json(name: str) -> dict:
     return json.loads((EPISODE / name).read_text(encoding="utf-8"))
 
 
-def read_trace() -> list[dict]:
-    text = (EPISODE / "telemetry/system/trace.jsonl").read_text(encoding="utf-8")
+def read_catalog(name: str) -> dict:
+    return json.loads((CATALOGS / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def read_records(writer: str) -> list[dict]:
+    text = (EPISODE / "telemetry" / writer / "records.jsonl").read_text(encoding="utf-8")
     return [json.loads(line) for line in text.splitlines()]
 
 
-def read_environment_trace() -> list[dict]:
-    text = (EPISODE / "telemetry/environment/trace.jsonl").read_text(encoding="utf-8")
-    return [json.loads(line) for line in text.splitlines()]
-
-
-def embedded(name: str) -> list[dict]:
-    return [line["output"] for line in read_trace() if line["event"] == name]
+def payloads(writer: str, event: str) -> list[dict]:
+    return [record["payload"] for record in read_records(writer) if record["event"] == event]
 
 
 def valid_example(name: str) -> dict:
@@ -48,19 +49,17 @@ def valid_example(name: str) -> dict:
         return read_json("result.json")
     if name == "configuration":
         return read_json("configuration.json")
-    if name == "trace_event":
-        return read_trace()[0]
-    if name == "system_report":
-        return read_json("report.json")
-    if name == "outcome":
-        return read_json("telemetry/environment/outcome.json")
-    if name == "environment_trace_event":
-        return read_environment_trace()[0]
+    if name == "record":
+        return read_records("system")[0]
+    if name == "measurement":
+        return payloads("environment", "measurement")[0]
+    if name == "terminal":
+        return payloads("environment", "terminal")[0]
     if name == "system_catalog":
-        return json.loads((CATALOGS / "system.json").read_text(encoding="utf-8"))
+        return read_catalog("system")
     if name == "environment_catalog":
-        return json.loads((CATALOGS / "environment.json").read_text(encoding="utf-8"))
-    return embedded(name)[0]
+        return read_catalog("environment")
+    return [p["output"] for p in payloads("system", name)][0]
 
 
 def test_schema_files_agree_with_the_schema_names():
@@ -75,9 +74,18 @@ def test_schema_is_a_valid_json_schema(name):
     assert schema["$schema"] == "https://json-schema.org/draft/2020-12/schema"
 
 
-@pytest.mark.parametrize("name", [n for n in SCHEMA_NAMES if n != "configuration"])
+@pytest.mark.parametrize(
+    "name",
+    [n for n in SCHEMA_NAMES if n not in ("configuration", "measurement", "terminal")],
+)
 def test_each_message_has_the_contract_version(name):
     assert load_schema(name)["properties"]["contract_version"] == {"const": CONTRACT_VERSION}
+
+
+def test_the_two_payload_schemas_have_no_contract_version():
+    # The envelope carries the version once. A payload does not repeat it.
+    for name in ("measurement", "terminal"):
+        assert "contract_version" not in load_schema(name)["properties"]
 
 
 def test_unknown_schema_name_is_an_error():
@@ -91,17 +99,11 @@ def test_unknown_schema_name_is_an_error():
         ("submission.json", "submission"),
         ("receipt.json", "submission_receipt"),
         ("result.json", "submission_result"),
-        ("report.json", "system_report"),
-        ("telemetry/environment/outcome.json", "outcome"),
         ("configuration.json", "configuration"),
     ],
 )
 def test_example_file_validates(file_name, schema_name):
     validate(schema_name, read_json(file_name))
-
-
-def test_example_configuration_validates():
-    validate("configuration", read_json("configuration.json"))
 
 
 def test_example_files_are_the_files_of_one_arm():
@@ -111,47 +113,62 @@ def test_example_files_are_the_files_of_one_arm():
         "submission.json",
         "receipt.json",
         "result.json",
-        "report.json",
-        "telemetry/system/trace.jsonl",
-        "telemetry/environment/trace.jsonl",
-        "telemetry/environment/outcome.json",
+        "telemetry/system/records.jsonl",
+        "telemetry/environment/records.jsonl",
     }
 
 
-def test_each_environment_trace_line_validates():
-    trace = read_environment_trace()
-    for line in trace:
-        validate("environment_trace_event", line)
-    assert [line["seq"] for line in trace] == list(range(len(trace)))
-    assert {line["arm_id"] for line in trace} == {"control"}
+@pytest.mark.parametrize("writer", WRITERS)
+def test_each_example_record_validates_and_the_seq_is_in_order(writer):
+    records = read_records(writer)
+    for record in records:
+        validate("record", record)
+    assert [record["seq"] for record in records] == list(range(len(records)))
 
 
-def test_each_trace_line_validates():
-    trace = read_trace()
-    for line in trace:
-        validate("trace_event", line)
-    assert [line["seq"] for line in trace] == list(range(len(trace)))
+@pytest.mark.parametrize("writer", WRITERS)
+def test_the_terminal_is_the_last_example_record_of_each_writer(writer):
+    records = read_records(writer)
+    assert records[-1]["event"] == "terminal"
+    assert [r["event"] for r in records].count("terminal") == 1
+
+
+def test_the_environment_terminal_carries_the_score_and_the_system_terminal_does_not():
+    assert payloads("environment", "terminal")[-1]["score"] == 0.9302
+    assert payloads("environment", "terminal")[-1]["completed"] is True
+    assert payloads("system", "terminal")[-1]["score"] is None
+
+
+def test_the_example_progress_measurement_reaches_one_of_one():
+    measurement = payloads("environment", "measurement")[-1]
+    assert (measurement["value"], measurement["of"]) == (1, 1)
+
+
+@pytest.mark.parametrize("writer", WRITERS)
+def test_each_example_measurement_is_declared_in_the_catalog_of_its_writer(writer):
+    declared = measurement_names(read_catalog(writer))
+    names = [p["name"] for p in payloads(writer, "measurement")]
+    assert names, f"the {writer} example has no measurement"
+    assert set(names) <= set(declared)
 
 
 @pytest.mark.parametrize("name", EMBEDDED)
-def test_each_message_inside_the_trace_validates(name):
-    messages = embedded(name)
-    assert messages, f"the trace has no {name}"
+def test_each_message_inside_the_system_records_validates(name):
+    messages = [p["output"] for p in payloads("system", name)]
+    assert messages, f"the system records have no {name}"
     for message in messages:
         validate(name, message)
 
 
-def test_example_arm_has_one_key_and_one_arm_id():
+def test_example_arm_has_one_key():
     key = read_json("submission.json")["key"]
     receipt = read_json("receipt.json")
     result = read_json("result.json")
     assert receipt["key"] == key
     assert result["key"] == key
     assert result["submission_id"] == receipt["submission_id"]
-    assert result["report"] == read_json("report.json")
-    assert read_json("report.json")["key"] == key
-    assert {line["key"] for line in read_trace()} == {key}
-    assert read_json("telemetry/environment/outcome.json")["arm_id"] == "control"
+    for writer in WRITERS:
+        assert {record["key"] for record in read_records(writer)} == {key}
     configuration = read_json("configuration.json")
     assert configuration["model"]["id"] == configuration["controls"]["model_id"]
 
@@ -178,14 +195,13 @@ def _put(path: list, value):
 INVALID = {
     "submission": (_remove(["key"]), "required"),
     "submission_receipt": (_put(["submission_id"], ""), "minLength"),
-    "submission_result": (_put(["state"], "running"), "oneOf"),
+    "submission_result": (_put(["state"], "paused"), "enum"),
     "configuration": (_remove(["slots", "interpret", "params"]), "required"),
     "work_order": (_put(["confidence"], 1.5), "maximum"),
     "work_result": (_put(["done_claim"], "yes"), "type"),
-    "trace_event": (_put(["loop"], "middle"), "enum"),
-    "system_report": (_put(["status"], "scored"), "enum"),
-    "outcome": (_put(["report"], {}), "additionalProperties"),
-    "environment_trace_event": (_put(["status"], "200"), "type"),
+    "record": (_put(["seq"], -1), "minimum"),
+    "measurement": (_put(["value"], "2"), "type"),
+    "terminal": (_put(["status"], "scored"), "enum"),
     "system_catalog": (_put(["slots", 4, "forms", 0, "params", 0, "type"], "list"), "enum"),
     "environment_catalog": (_remove(["variants"]), "required"),
 }
@@ -207,10 +223,53 @@ def test_invalid_example_fails(name):
 
 
 def test_different_contract_version_fails():
-    data = read_json("telemetry/environment/outcome.json")
-    data["contract_version"] = "0.1.0"
+    data = read_records("environment")[0]
+    data["contract_version"] = "0.5.0"
     with pytest.raises(ValidationError):
-        validate("outcome", data)
+        validate("record", data)
+
+
+def test_a_record_with_an_open_event_takes_any_payload():
+    record = read_records("system")[0]
+    for payload in (None, "text", 3, ["a", "b"], {"stage": 1}):
+        validate("record", {**record, "event": "anything", "payload": payload})
+
+
+def test_a_measurement_record_needs_the_measurement_payload():
+    record = {**read_records("system")[0], "event": "measurement", "payload": {"name": "x"}}
+    with pytest.raises(ValidationError) as error:
+        validate("record", record)
+    assert error.value.validator == "required"
+
+
+def test_a_terminal_record_needs_the_terminal_payload():
+    record = {**read_records("system")[0], "event": "terminal", "payload": {"status": "done"}}
+    with pytest.raises(ValidationError):
+        validate("record", record)
+
+
+def test_a_result_has_no_report():
+    data = read_json("result.json")
+    data["report"] = None
+    with pytest.raises(ValidationError) as error:
+        validate("submission_result", data)
+    assert error.value.validator == "additionalProperties"
+
+
+def test_terminal_completed_and_score_can_be_null():
+    data = valid_example("terminal")
+    data["completed"] = None
+    data["score"] = None
+    validate("terminal", data)
+
+
+def test_terminal_detail_is_open_content():
+    for value in (None, "stopped by hand", 3, ["a", "b"], {"stop_reason": "x"}):
+        validate("terminal", {**valid_example("terminal"), "detail": value})
+
+
+def test_measurement_of_can_be_null():
+    validate("measurement", {**valid_example("measurement"), "of": None})
 
 
 def test_invalid_configuration_file_fails():
@@ -222,34 +281,6 @@ def test_invalid_configuration_file_fails():
     del data["limits"]
     with pytest.raises(ValidationError):
         validate("configuration", data)
-
-
-def test_a_running_result_has_no_report():
-    data = read_json("result.json")
-    data["state"] = "running"
-    data["report"] = None
-    validate("submission_result", data)
-
-
-def test_outcome_time_can_be_null():
-    data = read_json("telemetry/environment/outcome.json")
-    data["elapsed_s"] = None
-    validate("outcome", data)
-
-
-def test_outcome_with_no_answer_key_fails():
-    data = read_json("telemetry/environment/outcome.json")
-    del data["answer_key"]
-    with pytest.raises(ValidationError) as error:
-        validate("outcome", data)
-    assert error.value.validator == "required"
-
-
-def test_outcome_answer_key_is_open_content():
-    for value in (None, "lantern", 3, ["a", "b"], {"stage": 1}):
-        data = read_json("telemetry/environment/outcome.json")
-        data["answer_key"] = value
-        validate("outcome", data)
 
 
 def test_configuration_hash_ignores_the_key_sequence():

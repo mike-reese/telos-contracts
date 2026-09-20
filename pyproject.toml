@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "telos-contracts"
-version = "0.5.0"
+version = "0.6.0"
 description = "The message contracts between the harness, Telos, and the environment"
 readme = "CONTRACTS.md"
 requires-python = ">=3.11"

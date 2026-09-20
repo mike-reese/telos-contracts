@@ -139,6 +139,49 @@ def test_two_slots_of_one_name_fail():
         validate_catalog(catalog)
 
 
+def test_the_example_catalogs_declare_one_measurement_each():
+    assert [m["role"] for m in system()["measurements"]] == ["cost"]
+    assert [m["role"] for m in environment()["measurements"]] == ["progress"]
+
+
+def test_a_catalog_with_no_measurements_list_fails():
+    catalog = system()
+    del catalog["measurements"]
+    with pytest.raises(ValidationError) as error:
+        validate_catalog(catalog)
+    assert error.value.validator == "required"
+
+
+def test_an_empty_measurements_list_passes():
+    catalog = environment()
+    catalog["measurements"] = []
+    validate_catalog(catalog)
+
+
+def test_two_measurements_of_one_name_fail():
+    catalog = environment()
+    catalog["measurements"].append(copy.deepcopy(catalog["measurements"][0]))
+    with pytest.raises(CatalogError, match="two measurements"):
+        validate_catalog(catalog)
+
+
+def test_a_measurement_role_outside_the_list_fails():
+    catalog = system()
+    catalog["measurements"][0]["role"] = "score"
+    with pytest.raises(ValidationError) as error:
+        validate_catalog(catalog)
+    assert error.value.validator == "enum"
+
+
+def test_the_environment_measurement_has_the_shape_of_the_system_measurement():
+    # The environment schema refers to the measurement definition of the system schema.
+    catalog = environment()
+    del catalog["measurements"][0]["role"]
+    with pytest.raises(ValidationError) as error:
+        validate("environment_catalog", catalog)
+    assert error.value.validator == "required"
+
+
 def test_a_schema_error_is_a_validation_error():
     catalog = system()
     del catalog["controls"]["model_id"]

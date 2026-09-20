@@ -1,5 +1,5 @@
 {
-  "contract_version": "0.5.0",
+  "contract_version": "0.6.0",
   "environment_name": "example-environment",
   "environment_version": "0.0.0-example",
   "variants": [
@@ -18,6 +18,13 @@
       "type": "integer",
       "description": "The count of stages before the completion.",
       "example": 1
+    }
+  ],
+  "measurements": [
+    {
+      "name": "stages_completed",
+      "description": "The count of stages completed, of the count of stages.",
+      "role": "progress"
     }
   ]
 }

@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:submission_result",
   "title": "Submission result",
-  "description": "Telos to the harness. The reply 200 to GET /interface/submissions/{submission_id}/result. While the loop runs, the report is null. When the loop has ended, the report is the system report.",
+  "description": "Telos to the harness. The reply 200 to GET /interface/submissions/{submission_id}/result. The state says whether the loop runs or has ended. The final word of the system is its terminal record in records.jsonl.",
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.5.0"
+      "const": "0.6.0"
     },
     "submission_id": {
       "type": "string",
@@ -22,46 +22,13 @@
         "running",
         "ended"
       ]
-    },
-    "report": {
-      "oneOf": [
-        {
-          "type": "null"
-        },
-        {
-          "$ref": "urn:telos-contracts:system_report"
-        }
-      ]
     }
   },
   "required": [
     "contract_version",
     "submission_id",
     "key",
-    "state",
-    "report"
+    "state"
   ],
-  "additionalProperties": false,
-  "oneOf": [
-    {
-      "properties": {
-        "state": {
-          "const": "running"
-        },
-        "report": {
-          "type": "null"
-        }
-      }
-    },
-    {
-      "properties": {
-        "state": {
-          "const": "ended"
-        },
-        "report": {
-          "type": "object"
-        }
-      }
-    }
-  ]
+  "additionalProperties": false
 }

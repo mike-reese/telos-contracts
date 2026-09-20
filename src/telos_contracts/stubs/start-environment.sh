@@ -8,10 +8,10 @@ fi
 if [ "${1:-serve}" != serve ]; then
   exec "$@"
 fi
-: "${ARM_ID:?}" "${ENV_CONFIG:?}" "${TELEMETRY_DIR:?}"
+: "${ARM_KEY:?}" "${ENV_CONFIG:?}" "${TELEMETRY_DIR:?}"
 exec setpriv --reuid=telos --regid=telos --clear-groups \
   python -m telos_contracts.stubs.environment serve \
-    --arm-id "$ARM_ID" \
+    --arm-key "$ARM_KEY" \
     --config "$ENV_CONFIG" \
     --telemetry-dir "$TELEMETRY_DIR" \
     --port 8000 \

@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.5.0"
+      "const": "0.6.0"
     },
     "environment_name": {
       "type": "string",
@@ -47,6 +47,13 @@
       "items": {
         "$ref": "urn:telos-contracts:system_catalog#/$defs/param"
       }
+    },
+    "measurements": {
+      "type": "array",
+      "description": "The measurements the image writes. May be empty. Every `measurement` record names one of these. Each has the shape of a system measurement.",
+      "items": {
+        "$ref": "urn:telos-contracts:system_catalog#/$defs/measurement"
+      }
     }
   },
   "required": [
@@ -54,7 +61,8 @@
     "environment_name",
     "environment_version",
     "variants",
-    "difficulty"
+    "difficulty",
+    "measurements"
   ],
   "additionalProperties": false
 }

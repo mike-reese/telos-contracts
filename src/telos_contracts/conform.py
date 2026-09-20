@@ -25,11 +25,12 @@ from telos_contracts import (
     CatalogError,
     _package_or_source,
     examples_dir,
+    measurement_names,
     validate,
     validate_catalog,
 )
+from telos_contracts.telemetry import RECORD_FILE
 
-EMBEDDED = ("work_order", "work_result")
 START_TIMEOUT_S = 30.0
 POLL_INTERVAL_S = 0.2
 FRONT_PORT = 8090
@@ -225,61 +226,57 @@ def example_configuration(catalog: dict) -> dict:
     return configuration
 
 
-def check_trace(checks: Checks, lines: list[str], key: str) -> None:
-    events = []
+def read_records(checks: Checks, telemetry_dir: Path) -> list[str]:
+    """The lines of `records.jsonl`, once it exists (`records-file`)."""
+    path = telemetry_dir / RECORD_FILE
+    checks.check("records-file", path.is_file(), f"no {RECORD_FILE} in the telemetry directory")
+    return path.read_text(encoding="utf-8").splitlines()
+
+
+def check_records(
+    checks: Checks, lines: list[str], key: str, catalog: dict, at_least: int = 1
+) -> list[dict]:
+    """The checks on the record file. `at_least` is the count of requests. Return the records."""
+    records = []
     for number, line in enumerate(lines):
         try:
-            event = json.loads(line)
-            validate("trace_event", event)
+            record = json.loads(line)
+            validate("record", record)
         except (json.JSONDecodeError, ValidationError) as error:
             message = error.message if isinstance(error, ValidationError) else str(error)
-            checks.fail("trace-lines", f"line {number} does not validate: {message}")
-        events.append(event)
-    checks.check("trace-lines", bool(events), "the trace has no line")
-    for event in events:
-        if event["event"] in EMBEDDED:
-            try:
-                validate(event["event"], event["output"])
-            except ValidationError as error:
-                checks.fail(
-                    "trace-messages",
-                    f"the {event['event']} at seq {event['seq']} does not validate: "
-                    f"{error.message}",
-                )
-    checks.ok("trace-messages")
+            checks.fail("records-lines", f"line {number} does not validate: {message}")
+        records.append(record)
     checks.check(
-        "trace-seq",
-        [event["seq"] for event in events] == list(range(len(events))),
+        "records-lines",
+        len(records) >= at_least,
+        f"the file holds {len(records)} records after {at_least} requests",
+    )
+    checks.check(
+        "records-seq",
+        [record["seq"] for record in records] == list(range(len(records))),
         "the seq values are not 0, 1, 2, ... in order",
     )
     checks.check(
-        "trace-id",
-        {event["key"] for event in events} == {key},
-        f"a trace line names a key other than {key!r}",
+        "records-id",
+        {record["key"] for record in records} == {key},
+        f"a record names a key other than {key!r}",
     )
-
-
-def check_environment_trace(checks: Checks, lines: list[str], arm_id: str) -> None:
-    events = []
-    for number, line in enumerate(lines):
-        try:
-            event = json.loads(line)
-            validate("environment_trace_event", event)
-        except (json.JSONDecodeError, ValidationError) as error:
-            message = error.message if isinstance(error, ValidationError) else str(error)
-            checks.fail("trace-lines", f"line {number} does not validate: {message}")
-        events.append(event)
-    checks.check("trace-lines", bool(events), "the trace has no line")
-    checks.check(
-        "trace-seq",
-        [event["seq"] for event in events] == list(range(len(events))),
-        "the seq values are not 0, 1, 2, ... in order",
+    declared = set(measurement_names(catalog))
+    undeclared = sorted(
+        {r["payload"]["name"] for r in records if r["event"] == "measurement"} - declared
     )
     checks.check(
-        "trace-id",
-        {event["arm_id"] for event in events} == {arm_id},
-        f"a trace line names an arm other than {arm_id!r}",
+        "measurement-declared",
+        not undeclared,
+        f"the catalog does not declare the measurement {', '.join(map(repr, undeclared))}",
     )
+    return records
+
+
+def last_terminal(records: list[dict]) -> dict | None:
+    """The payload of the last `terminal` record, or None when there is none."""
+    terminals = [record["payload"] for record in records if record["event"] == "terminal"]
+    return terminals[-1] if terminals else None
 
 
 def submit(checks: Checks, container: str, base: str, key: str, name: str) -> dict:
@@ -309,7 +306,6 @@ def conform_system(
     """Run the requirements for a mountable system image. Return the checks."""
     checks = Checks()
     key = "conform-001"
-    arm_id = "conform"
     run_id = uuid.uuid4().hex[:8]
     environment_image = environment_image or STUB_IMAGES["environment"]
     base = f"http://localhost:{FRONT_PORT}"
@@ -329,7 +325,7 @@ def conform_system(
             checks.containers.append(system)
             docker(
                 "create", "--name", system, "--network", network,
-                "-e", f"ARM_ID={arm_id}",
+                "-e", f"ARM_KEY={key}",
                 "-e", "TELOS_COMMIT=conform",
                 "-e", f"TELOS_CONFIG={json.dumps(configuration)}",
                 "-e", "TELEMETRY_DIR=/telemetry",
@@ -343,7 +339,7 @@ def conform_system(
             checks.containers.append(environment)
             docker(
                 "run", "-d", "--name", environment, "--network", f"container:{system}",
-                "-e", f"ARM_ID={arm_id}",
+                "-e", f"ARM_KEY={key}",
                 "-e", 'ENV_CONFIG={"variant": "word-on-page", "seed": 1, "difficulty": {}}',
                 "-e", "TELEMETRY_DIR=/telemetry",
                 "-v", f"{environment_dir}:/telemetry",
@@ -381,35 +377,13 @@ def conform_system(
                 time.sleep(POLL_INTERVAL_S)
             checks.ok("alive")
             checks.ok("ended")
-            report = result["report"]
-            checks.valid("report-valid", "system_report", report)
+            records = check_records(checks, read_records(checks, telemetry_dir), key, catalog)
+            terminal = last_terminal(records)
+            checks.check("terminal-status", terminal is not None, "no terminal record")
             checks.check(
-                "report-id",
-                report["key"] == key,
-                f"the report names {report['key']!r}, not {key!r}",
-            )
-            checks.check(
-                "report-status",
-                report["status"] != "failed",
-                f"the report status is failed: {report['stop_reason']}",
-            )
-            trace_path = telemetry_dir / "trace.jsonl"
-            checks.check(
-                "trace-file", trace_path.is_file(), "no trace.jsonl in the telemetry directory"
-            )
-            lines = trace_path.read_text(encoding="utf-8").splitlines()
-            check_trace(checks, lines, key)
-            trace_url = f"{base}/interface/submissions/{receipt['submission_id']}/trace"
-            status, content_type, raw = exec_http(system, "GET", trace_url)
-            checks.check(
-                "trace-call",
-                status == 200 and "ndjson" in content_type,
-                f"the trace call replied {said(status)} {content_type!r}",
-            )
-            checks.check(
-                "trace-call-lines",
-                raw.splitlines() == lines,
-                "the trace call does not give the lines of trace.jsonl",
+                "terminal-status",
+                terminal["status"] != "failed",
+                f"the terminal status is failed: {json.dumps(terminal['detail'])[:200]}",
             )
             submit(checks, system, base, "conform-002", "second-submit")
         except Stop:
@@ -424,7 +398,7 @@ def conform_system(
 def conform_environment(image: str) -> Checks:
     """Run the requirements for a mountable environment image. Return the checks."""
     checks = Checks()
-    arm_id = "conform"
+    key = "conform-001"
     run_id = uuid.uuid4().hex[:8]
     base = f"http://localhost:{ENVIRONMENT_PORT}"
     with tempfile.TemporaryDirectory(prefix="telos-conform-") as run_dir:
@@ -442,7 +416,7 @@ def conform_environment(image: str) -> Checks:
             checks.containers.append(environment)
             docker(
                 "run", "-d", "--name", environment,
-                "-e", f"ARM_ID={arm_id}",
+                "-e", f"ARM_KEY={key}",
                 "-e", f"ENV_CONFIG={json.dumps(config)}",
                 "-e", "TELEMETRY_DIR=/telemetry",
                 "-v", f"{telemetry_dir}:/telemetry",
@@ -455,28 +429,30 @@ def conform_environment(image: str) -> Checks:
             checks.check(
                 "no-control", status == 404, f"GET /control/ replied {said(status)}, not 404"
             )
-            trace_path = telemetry_dir / "trace.jsonl"
-            checks.check(
-                "trace-file", trace_path.is_file(), "no trace.jsonl in the telemetry directory"
-            )
-            check_environment_trace(
-                checks, trace_path.read_text(encoding="utf-8").splitlines(), arm_id
-            )
+            lines = read_records(checks, telemetry_dir)
+            check_records(checks, lines, key, catalog, at_least=2)
             docker("stop", "-t", "10", environment)
-            outcome_path = telemetry_dir / "outcome.json"
-            checks.check("outcome-file", outcome_path.is_file(), "no outcome.json after the stop")
-            try:
-                outcome = json.loads(outcome_path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError:
-                checks.fail("outcome-valid", "outcome.json is not JSON")
-            checks.valid("outcome-valid", "outcome", outcome)
+            lines = (telemetry_dir / RECORD_FILE).read_text(encoding="utf-8").splitlines()
+            terminals = []
+            for line in lines:
+                try:
+                    record = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(record, dict) and record.get("event") == "terminal":
+                    terminals.append(record)
+            checks.check("terminal-file", bool(terminals), "no terminal record after the stop")
+            checks.valid("terminal-valid", "record", terminals[-1])
+            terminal = terminals[-1]["payload"]
             checks.check(
-                "outcome-id",
-                outcome["arm_id"] == arm_id,
-                f"the outcome names {outcome['arm_id']!r}, not {arm_id!r}",
+                "terminal-score",
+                isinstance(terminal["score"], (int, float)),
+                "the score of the last terminal is null",
             )
             checks.check(
-                "outcome-answer-key", outcome["answer_key"] is not None, "answer_key is null"
+                "terminal-detail",
+                terminal["detail"] is not None,
+                "the detail of the last terminal is null",
             )
         except Stop:
             pass
