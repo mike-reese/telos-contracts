@@ -1,4 +1,4 @@
-# Telos contracts — version 0.6.0
+# Telos contracts — version 0.6.1
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -8,7 +8,7 @@ client library `Telemetry` in the package `telos_contracts`.
 
 This page says what the contract is under brief B16 (`telos-program/briefs/B16-measurement-flow.md`).
 Every record a container writes has one envelope. The harness stores the payload as is and acts
-on two reserved records: the measurement and the terminal. This is the tag `v0.6.0`.
+on two reserved records: the measurement and the terminal. This is the tag `v0.6.1`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
@@ -126,8 +126,9 @@ image holds no credential and no git remote.
 and `TELEMETRY_DIR`. The puzzle starts at process start from `ENV_CONFIG`.
 
 - One listener, port `8000`, the front of the environment. No `/control` route exists. The
-  capture part has no port. The image declares a `HEALTHCHECK` on `GET /`. `docker run <image>
-  catalog` prints the catalog.
+  capture part has no port. `GET /health` replies 200: it is the probe of the image's
+  `HEALTHCHECK`, not a request of the agent. The environment records nothing for it. `docker
+  run <image> catalog` prints the catalog.
 - It writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`: at least
   one record per request, as it happens; its measurements when they change; a `terminal` after
   each graded request and at stop, with the score, and the answer key in `detail`. The stop
@@ -214,7 +215,8 @@ Each item names the `conform environment` check that tests it.
    holds at least one record per request, each valid as a `record` (`records-lines`), `seq` in
    order (`records-seq`), each with the arm key (`records-id`), every measurement declared
    (`measurement-declared`).
-6. After `docker stop`, the last `terminal` exists (`terminal-file`), validates
+6. `GET /health` replies 200 (`health-route`) and leaves no record (`health-silent`).
+7. After `docker stop`, the last `terminal` exists (`terminal-file`), validates
    (`terminal-valid`), has a numeric `score` (`terminal-score`), and its `detail` is not null
    (`terminal-detail`).
 
@@ -224,6 +226,14 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. The two reserved payloads carry none; their envelope does. A
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
+
+## Changes to 0.6.1 (the health route)
+
+`GET /health` is the probe route of an environment: it replies 200 and leaves no record. The
+image's `HEALTHCHECK` calls it. Before, the probe called `GET /` and the environment recorded
+each probe as a request of the agent, one per second. Two checks of `conform environment`:
+`health-route` and `health-silent`. No schema field changed. Only the version number changed
+in the schemas.
 
 ## Changes to 0.6.0 (B16 step 1)
 
@@ -317,5 +327,10 @@ trace call is a reader of that file. No schema field changed. Only the version n
     (0.6.0).
 23. The stub failure modes are named for what they break: `failed-terminal` and, for the
     environment, `keep-example-key` (0.6.0).
+25. The probe is a route, `/health`, not a header or an address: the probe and the agent share
+    one network namespace, so a route is the one thing that tells them apart. An agent that
+    calls it is not recorded either; the route carries no puzzle state (0.6.1).
+26. `health-silent` counts the records before and after one probe call, so the check needs no
+    knowledge of the payload (0.6.1).
 24. `work_order` and `work_result` stay as schemas: a system may put them in a payload, and the
     example does. The harness validates no payload against them (0.6.0).

@@ -431,6 +431,17 @@ def conform_environment(image: str) -> Checks:
             )
             lines = read_records(checks, telemetry_dir)
             check_records(checks, lines, key, catalog, at_least=2)
+            before = len(lines)
+            status, _ = probe_http(environment, "GET", f"{base}/health")
+            checks.check(
+                "health-route", status == 200, f"GET /health replied {said(status)}, not 200"
+            )
+            after = len(read_records(checks, telemetry_dir))
+            checks.check(
+                "health-silent",
+                after == before,
+                f"the probe GET /health left {after - before} record(s); a probe leaves none",
+            )
             docker("stop", "-t", "10", environment)
             lines = (telemetry_dir / RECORD_FILE).read_text(encoding="utf-8").splitlines()
             terminals = []

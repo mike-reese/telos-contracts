@@ -1,5 +1,5 @@
 {
-  "contract_version": "0.6.0",
+  "contract_version": "0.6.1",
   "task": "Solve the puzzle at http://localhost:8000/.",
   "key": "run-001-control"
 }
