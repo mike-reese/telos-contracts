@@ -57,3 +57,21 @@ def test_the_command_writes_both_and_prints_their_paths(tmp_path, capsys):
     out = capsys.readouterr().out
     assert f"stub-system: {tmp_path / 'stubs' / 'stub-system'}" in out
     assert (tmp_path / "stubs" / "stub-environment" / "Dockerfile").is_file()
+
+
+def test_the_start_script_reads_the_system_variables_and_not_the_old_names(tmp_path):
+    text = (write_stub_checkouts(tmp_path)["stub-system"] / "start.sh").read_text("utf-8")
+    assert "SYSTEM_CONFIG" in text
+    assert "SYSTEM_COMMIT" in text
+    assert "TELOS_CONFIG" not in text
+    assert "TELOS_COMMIT" not in text
+
+
+def test_each_dockerfile_creates_the_user_agent_with_the_home_of_the_contract(tmp_path):
+    # `useradd --create-home <name>` with no `--home-dir` makes the home `/home/<name>`.
+    for checkout in write_stub_checkouts(tmp_path).values():
+        text = (checkout / "Dockerfile").read_text(encoding="utf-8")
+        line = next(line for line in text.splitlines() if "useradd" in line)
+        words = line.split("useradd")[1].replace("\\", "").split()
+        assert words == ["--uid", "1000", "--create-home", "agent"]
+        assert "--home-dir" not in text

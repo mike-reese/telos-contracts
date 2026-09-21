@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:conformance_evidence",
   "title": "Conformance evidence",
-  "description": "The harness to the judge. One document that holds what one conformance episode produced: the catalog of the image under test, the arm's ending, the submission and its receipt, every record line each container wrote, and the two probes. `judge_episode` reads only this document. The harness writes it as `conformance.evidence.json` in the artifact root of the conformance run. A person can write one by hand from any container run.",
+  "description": "The harness to the judge. One document that holds what one conformance episode produced: the catalog of the image under test, the arm's ending, the submission and its receipt, every record line each container wrote, and the three probes. `judge_episode` reads only this document. The harness writes it as `conformance.evidence.json` in the artifact root of the conformance run. A person can write one by hand from any container run.",
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.9.0"
+      "const": "0.10.0"
     },
     "kind": {
       "enum": [
@@ -117,14 +117,14 @@
     },
     "probes": {
       "type": "object",
-      "description": "The two isolation probes the harness runs by `docker exec` after both containers are ready and before the submission.",
+      "description": "The three probes the harness runs by `docker exec` after both containers are ready and before the submission.",
       "properties": {
         "config_file": {
           "type": [
             "string",
             "null"
           ],
-          "description": "The owner and the mode of `/etc/telos/config.json` in the system container, as `stat -c '%U %a'` prints them: for example `root 444`. Null when the probe did not run."
+          "description": "The owner and the mode of `/etc/system/config.json` in the system container, as `stat -c '%U %a'` prints them: for example `root 444`. Null when the probe did not run."
         },
         "control_route": {
           "type": [
@@ -132,11 +132,19 @@
             "null"
           ],
           "description": "The HTTP status of `GET /control/` on the environment's port from inside the namespace. Null when the probe did not run."
+        },
+        "agent_home": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The owner of `/home/agent` in the container of the kind under test, as `stat -c '%U'` prints it: for example `agent`. Null when the command failed, which means the directory does not exist."
         }
       },
       "required": [
         "config_file",
-        "control_route"
+        "control_route",
+        "agent_home"
       ],
       "additionalProperties": false
     }

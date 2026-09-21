@@ -21,6 +21,7 @@ SYSTEM_CHECKS = [
     "system-ready",
     "environment-ready",
     "config-file",
+    "agent-home",
     "submit-call",
     "receipt-valid",
     "receipt-id",
@@ -39,6 +40,7 @@ ENVIRONMENT_CHECKS = [
     "system-ready",
     "environment-url",
     "no-control",
+    "agent-home",
     "records-lines",
     "records-seq",
     "records-id",
@@ -126,6 +128,34 @@ def test_a_probe_that_did_not_run_is_not_reached():
     data["probes"]["config_file"] = None
     assert failed(judge_episode("system", data)) == {
         "config-file": "not reached: the probe did not run"
+    }
+
+
+def test_an_evidence_document_with_no_agent_home_probe_does_not_validate():
+    from jsonschema import ValidationError
+
+    from telos_contracts import validate
+
+    data = evidence("system")
+    del data["probes"]["agent_home"]
+    with pytest.raises(ValidationError):
+        validate("conformance_evidence", data)
+
+
+def test_a_system_with_no_agent_home_fails_agent_home_only():
+    # The probe is null when `stat` failed: there is no /home/agent in the container.
+    data = evidence("system")
+    data["probes"]["agent_home"] = None
+    assert failed(judge_episode("system", data)) == {
+        "agent-home": "/home/agent does not exist in the system container"
+    }
+
+
+def test_an_environment_with_no_agent_home_fails_agent_home_only():
+    data = evidence("environment")
+    data["probes"]["agent_home"] = None
+    assert failed(judge_episode("environment", data)) == {
+        "agent-home": "/home/agent does not exist in the environment container"
     }
 
 
@@ -321,7 +351,7 @@ def test_the_command_prints_ok_for_every_check_of_the_example_and_exits_0(capsys
     assert main(["judge", "environment", str(path)]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[:-1] == [f"ok {name}" for name in CATALOG_CHECKS + ENVIRONMENT_CHECKS]
-    assert lines[-1] == "judge environment: 16 of 16 checks passed"
+    assert lines[-1] == "judge environment: 17 of 17 checks passed"
 
 
 def test_the_command_prints_each_failure_and_exits_1(tmp_path, capsys):
@@ -334,7 +364,7 @@ def test_the_command_prints_each_failure_and_exits_1(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "FAIL submit-call: the submit call replied no reply, not 201" in out
     assert "FAIL receipt-valid: not reached: the submit call failed" in out
-    assert out.splitlines()[-1] == "judge system: 15 of 18 checks passed"
+    assert out.splitlines()[-1] == "judge system: 16 of 19 checks passed"
 
 
 def test_the_command_refuses_a_document_that_does_not_validate_with_exit_2(tmp_path, capsys):

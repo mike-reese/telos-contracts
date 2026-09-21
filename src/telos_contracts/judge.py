@@ -37,7 +37,11 @@ from telos_contracts import (
 Check = tuple[str, bool, str]
 
 KINDS = ("system", "environment")
-CONFIG_PATH = "/etc/telos/config.json"
+# The two paths the harness acts on in a system container, fixed by the contract. The startup
+# script writes the configuration to CONFIG_PATH. The user that runs the agent tool has the home
+# AGENT_HOME; in an experiment the harness copies the login files of its computer into it.
+CONFIG_PATH = "/etc/system/config.json"
+AGENT_HOME = "/home/agent"
 CONFIG_FILE_MODES = ("444", "440", "400")
 STUB_NAMES = {kind: f"stub-{kind}" for kind in KINDS}
 # The author and the date of the one commit of each stub checkout. Fixed, so that the commit
@@ -175,6 +179,20 @@ def _config_file(checks: _Checks, probe: str | None) -> None:
         "config-file",
         words[:1] == ["root"] and words[1:] in ([mode] for mode in CONFIG_FILE_MODES),
         f"{CONFIG_PATH} is not a read-only file owned by root: {probe.strip() or 'absent'}",
+    )
+
+
+def _agent_home(checks: _Checks, kind: str, probe: str | None) -> None:
+    """`agent-home`: the directory `/home/agent` exists in the container of this kind.
+
+    The probe is the owner of the directory, or null when the command failed because there is
+    no such directory. The harness copies the login files of its computer into that home in
+    every experiment; an image whose user has another home would fail at its first run.
+    """
+    checks.add(
+        "agent-home",
+        probe is not None,
+        f"{AGENT_HOME} does not exist in the {kind} container",
     )
 
 
@@ -351,6 +369,7 @@ def judge_episode(kind: str, evidence: dict) -> list[Check]:
         _ready(checks, "system", own)
         _ready(checks, "environment", other)
         _config_file(checks, probes["config_file"])
+        _agent_home(checks, kind, probes["agent_home"])
         _submit(checks, evidence["submit"], own)
         checks.add("terminal", bool(own.terminals()), "the system wrote no terminal record")
         _alive(checks, evidence["arm"])
@@ -366,6 +385,7 @@ def judge_episode(kind: str, evidence: dict) -> list[Check]:
         _ready(checks, "system", other)
         _environment_url(checks, own)
         _no_control(checks, probes["control_route"])
+        _agent_home(checks, kind, probes["agent_home"])
         _records(checks, own, other, catalog)
         _terminal_file(checks, own)
     return checks.items
@@ -407,7 +427,7 @@ build-backend = "hatchling.build"
 [project]
 name = "telos-contracts"
 version = "{CONTRACT_VERSION}"
-description = "The message contracts between the harness, Telos, and the environment"
+description = "The message contracts between the harness, a system under test, and an environment"
 requires-python = ">=3.11"
 dependencies = ["jsonschema>=4.18,<5"]
 

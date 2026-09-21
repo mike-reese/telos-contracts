@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:configuration",
   "title": "Configuration",
-  "description": "The configuration file of one arm of Telos. The startup script writes it from TELOS_CONFIG, read-only. Telos reads it once at start. It holds for every prompt of the arm. It has no defaults.",
+  "description": "The configuration file of one arm of the system. The startup script writes it from SYSTEM_CONFIG, read-only. The system reads it once at start. It holds for every prompt of the arm. It has no defaults.",
   "type": "object",
   "properties": {
     "slots": {
