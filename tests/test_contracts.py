@@ -45,8 +45,6 @@ def valid_example(name: str) -> dict:
         return read_json("submission.json")
     if name == "submission_receipt":
         return read_json("receipt.json")
-    if name == "submission_result":
-        return read_json("result.json")
     if name == "configuration":
         return read_json("configuration.json")
     if name == "record":
@@ -98,7 +96,6 @@ def test_unknown_schema_name_is_an_error():
     [
         ("submission.json", "submission"),
         ("receipt.json", "submission_receipt"),
-        ("result.json", "submission_result"),
         ("configuration.json", "configuration"),
     ],
 )
@@ -112,7 +109,6 @@ def test_example_files_are_the_files_of_one_arm():
         "configuration.json",
         "submission.json",
         "receipt.json",
-        "result.json",
         "telemetry/system/records.jsonl",
         "telemetry/environment/records.jsonl",
     }
@@ -169,11 +165,7 @@ def test_each_message_inside_the_system_records_validates(name):
 
 def test_example_arm_has_one_key():
     key = read_json("submission.json")["key"]
-    receipt = read_json("receipt.json")
-    result = read_json("result.json")
-    assert receipt["key"] == key
-    assert result["key"] == key
-    assert result["submission_id"] == receipt["submission_id"]
+    assert read_json("receipt.json")["key"] == key
     for writer in WRITERS:
         assert {record["key"] for record in read_records(writer)} == {key}
     configuration = read_json("configuration.json")
@@ -202,7 +194,6 @@ def _put(path: list, value):
 INVALID = {
     "submission": (_remove(["key"]), "required"),
     "submission_receipt": (_put(["submission_id"], ""), "minLength"),
-    "submission_result": (_put(["state"], "paused"), "enum"),
     "configuration": (_remove(["slots", "interpret", "params"]), "required"),
     "work_order": (_put(["confidence"], 1.5), "maximum"),
     "work_result": (_put(["done_claim"], "yes"), "type"),
@@ -261,14 +252,6 @@ def test_a_terminal_record_needs_the_terminal_payload():
     record = {**read_records("system")[0], "event": "terminal", "payload": {"status": "done"}}
     with pytest.raises(ValidationError):
         validate("record", record)
-
-
-def test_a_result_has_no_report():
-    data = read_json("result.json")
-    data["report"] = None
-    with pytest.raises(ValidationError) as error:
-        validate("submission_result", data)
-    assert error.value.validator == "additionalProperties"
 
 
 def test_terminal_completed_and_score_can_be_null():

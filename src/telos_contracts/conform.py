@@ -188,6 +188,48 @@ def wait_ready(checks: Checks, name: str, telemetry_dir: Path, container: str) -
     checks.fail(f"{name}-ready", f"the {name} wrote no record in {START_TIMEOUT_S} s")
 
 
+def records_so_far(telemetry_dir: Path) -> list[dict]:
+    """The complete lines of `records.jsonl` that parse as objects. A bad line is skipped here;
+    `records-lines` reports it at the end."""
+    path = telemetry_dir / RECORD_FILE
+    if not path.is_file():
+        return []
+    text, newline, _ = path.read_text(encoding="utf-8").rpartition("\n")
+    records = []
+    for line in text.splitlines() if newline else []:
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
+
+
+def wait_terminal(checks: Checks, container: str, telemetry_dir: Path, timeout_s: float) -> None:
+    """Wait on the record file until the system writes a `terminal`, as the harness does.
+
+    `terminal`: a terminal record appears before the timeout. `alive`: the container is still
+    running when it appears. A container that exits before it fails `alive`.
+    """
+    deadline = time.monotonic() + timeout_s
+    while True:
+        events = [record.get("event") for record in records_so_far(telemetry_dir)]
+        if "terminal" in events:
+            break
+        if container_state(container) != "running":
+            checks.fail("alive", "the system container exited before it wrote a terminal")
+        if time.monotonic() > deadline:
+            checks.fail("terminal", f"the system wrote no terminal in {timeout_s} s")
+        time.sleep(POLL_INTERVAL_S)
+    checks.check(
+        "alive",
+        container_state(container) == "running",
+        "the system container exited as it wrote its terminal",
+    )
+    checks.ok("terminal")
+
+
 def exec_http(
     container: str, method: str, url: str, body: dict | None = None
 ) -> tuple[int, str, str]:
@@ -375,29 +417,8 @@ def conform_system(
                 f"{CONFIG_PATH} is not a read-only file owned by root: "
                 f"{' '.join(stat) or 'absent'}",
             )
-            receipt = submit(checks, system, base, key, "submit")
-            result_url = f"{base}/interface/submissions/{receipt['submission_id']}/result"
-            deadline = time.monotonic() + timeout_s
-            result = None
-            while True:
-                if container_state(system) != "running":
-                    checks.fail("alive", "the system container exited before the result was ended")
-                status, _, raw = exec_http(system, "GET", result_url)
-                checks.check(
-                    "result-call", status == 200, f"the result call replied {said(status)}, not 200"
-                )
-                try:
-                    result = json.loads(raw)
-                except json.JSONDecodeError:
-                    checks.fail("result-valid", "the result is not JSON")
-                checks.valid("result-valid", "submission_result", result)
-                if result["state"] == "ended":
-                    break
-                if time.monotonic() > deadline:
-                    checks.fail("ended", f"the result was not ended after {timeout_s} s")
-                time.sleep(POLL_INTERVAL_S)
-            checks.ok("alive")
-            checks.ok("ended")
+            submit(checks, system, base, key, "submit")
+            wait_terminal(checks, system, telemetry_dir, timeout_s)
             records = check_records(checks, read_records(checks, telemetry_dir), key, catalog)
             check_ready_once(checks, records)
             terminal = last_terminal(records)

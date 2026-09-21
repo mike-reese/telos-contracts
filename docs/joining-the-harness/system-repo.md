@@ -42,23 +42,23 @@ it once, at start. It holds for every prompt of the arm. `model.id` equals
 `controls.model_id`. The harness hashes `slots` and `controls`; that hash is the identity of
 the configuration.
 
-## The front, the ready record, and the two calls
+## The front, the ready record, and the one call
 
 The front listens on `localhost:8090` inside the container. No port is published. Once the
 front is bound, and before it serves its first request, the process writes one `ready` record
 through the library, `telemetry.ready()`, as the first record of its stream. The harness waits
 for that record, or for the container to exit, or for 30 s, before it sends the prompt. Then
-it makes each call by `docker exec` with `curl`.
+it makes one call by `docker exec` with `curl`.
 
-1. **Submit.** `POST /interface/submissions` with a `submission` body: `contract_version`,
-   `task` (the declarative prompt), `key` (the arm key). Reply 201 with a
-   `submission_receipt`: `submission_id` and the same `key`. The loop runs after the reply.
-2. **Result.** `GET /interface/submissions/{submission_id}/result`. Reply 200 with a
-   `submission_result`: `submission_id`, `key`, and `state`, `running` or `ended`. The harness
-   polls it until `ended`, or until `limits.time_limit_s` has passed.
+**Submit.** `POST /interface/submissions` with a `submission` body: `contract_version`, `task`
+(the declarative prompt), `key` (the arm key). Reply 201 with a `submission_receipt`:
+`submission_id` and the same `key`. The loop runs after the reply.
 
-The front accepts any later prompt the same way. It refuses nothing. A container that exits
-before `ended`, or a time limit that passes, is a failed arm.
+The end of the work is the `terminal` record the process writes when its loop ends. The harness
+reads the stream as it grows and asks the process nothing after the submission. The container
+stays alive until the harness stops it. The front accepts any later prompt the same way. It
+refuses nothing. A container that exits before its terminal, or a time limit that passes before
+it, is a failed arm.
 
 ## The catalog
 

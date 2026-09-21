@@ -19,7 +19,7 @@ uv run telos-contracts conform environment --image <image>
 `build-stubs` builds the two stub images of this package, `telos-contracts-stub-system:<version>`
 and `telos-contracts-stub-environment:<version>`. `conform system` runs the system in a network
 of its own with the environment stub in its namespace, as one arm; `--environment-image` names
-another environment. `--timeout` is the seconds to wait for `ended` (the default is 60).
+another environment. `--timeout` is the seconds to wait for the system's terminal record (the default is 60).
 `conform environment` reaches the environment from a probe container in its namespace,
 `python:3.12-slim`, pulled once. `uv run pytest` in this package runs `conform` against the two
 stubs; that is the self-test of the test.
@@ -37,9 +37,8 @@ The checks run in this order and stop at the first failure.
 | `system-ready` | The image starts with the five variables, and the first record of `records.jsonl` in the mounted telemetry directory is `ready` within 30 s. A first record that is not `ready` fails at once. |
 | `config-file` | `/etc/telos/config.json` exists, owned by root, read-only. |
 | `submit-call`, `receipt-valid`, `receipt-id` | The submit call with the example configuration (`null_form` in every slot, the standard controls) replies 201 with a `submission_receipt` for the submitted key, which is `ARM_KEY`. |
-| `result-call`, `result-valid` | Each result call replies 200 with a `submission_result`. |
-| `alive`, `ended` | The container stays alive until the result is `ended`, and it is `ended` before the timeout. |
-| `records-file`, `records-lines`, `records-seq`, `records-id` | `records.jsonl` exists after `ended`; every line validates as a `record` with its reserved payload; `seq` is 0, 1, 2, ... in order; every `key` is the submitted key. |
+| `terminal`, `alive` | A `terminal` record from the system appears in `records.jsonl` before the timeout, and the container is still running when it does. `conform` waits on the file as the harness does and makes no call after the submission. |
+| `records-file`, `records-lines`, `records-seq`, `records-id` | `records.jsonl` exists after the terminal; every line validates as a `record` with its reserved payload; `seq` is 0, 1, 2, ... in order; every `key` is the submitted key. |
 | `measurement-declared` | Every `measurement` name is in the catalog. |
 | `ready-once` | `ready` appears exactly once in the stream. |
 | `terminal-status` | The last `terminal` exists and its status is not `failed`. |

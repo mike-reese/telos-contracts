@@ -12,7 +12,7 @@ from telos_contracts.conform import STUB_IMAGES, build_stubs
 
 FAILURE_MODES = {
     "exit-after-receipt": "alive",
-    "never-end": "ended",
+    "never-end": "terminal",
     "invalid-line": "records-lines",
     "failed-terminal": "terminal-status",
     "config-writable": "config-file",
@@ -30,7 +30,8 @@ def images() -> dict[str, dict[str, str]]:
     return built
 
 
-def test_conform_system_passes_against_the_system_stub(images, capsys):
+def test_conform_system_passes_against_the_system_stub_that_serves_no_result_call(images, capsys):
+    # The stub serves the submit call only. Its terminal record is the end of its work.
     assert main(["conform", "system", "--image", images["ok"]["system"]]) == 0
     assert "checks passed" in capsys.readouterr().out
 
@@ -71,4 +72,4 @@ def test_conform_system_rejects_an_environment_catalog(images, capsys):
 
 
 def test_the_default_stub_tags_carry_the_contract_version():
-    assert STUB_IMAGES["system"].endswith(":0.7.0")
+    assert STUB_IMAGES["system"].endswith(":0.8.0")

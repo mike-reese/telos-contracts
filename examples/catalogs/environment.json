@@ -1,5 +1,5 @@
 {
-  "contract_version": "0.7.0",
+  "contract_version": "0.8.0",
   "environment_name": "example-environment",
   "environment_version": "0.0.0-example",
   "variants": [

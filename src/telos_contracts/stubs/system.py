@@ -1,9 +1,10 @@
-"""The system stub: `catalog`, the two `/interface` calls, the record file, and the workspace.
+"""The system stub: `catalog`, the one `/interface` call, the record file, and the workspace.
 
 The startup script of the image gives it the flags. It reads no variable. It reads the
 configuration file once at start. It writes `ready` after the bind. Each accepted prompt replays
 the example records after the `ready` one through the library `Telemetry`, keyed by the arm key.
-The failure modes are the `--mode` values.
+Its `terminal` is the end of its work; it serves no result call. The failure modes are the
+`--mode` values: `never-end` writes every record but the terminal.
 """
 
 import argparse
@@ -60,6 +61,8 @@ def write_records() -> None:
     records = [record for record in example_records() if record["event"] != "ready"]
     if args.mode == "exit-after-receipt":
         records = records[: len(records) // 2]  # no terminal
+    if args.mode == "never-end":
+        records = [record for record in records if record["event"] != "terminal"]
     for record in records:
         payload = record["payload"]
         if record["event"] == "measurement":
@@ -94,25 +97,11 @@ class Handler(JsonHandler):
             return self.reply(400, {"error": getattr(error, "message", str(error))})
         with lock:
             submission_id = f"submission-{len(submissions) + 1:03d}"
-            submissions[submission_id] = {"key": body["key"], "polls": 0}
+            submissions[submission_id] = {"key": body["key"]}
             write_records()
         self.reply(201, receipt(submission_id, body["key"]))
         if args.mode == "exit-after-receipt":
             os._exit(3)
-
-    def do_GET(self) -> None:
-        self.note()
-        parts = self.path.split("/")
-        if len(parts) != 5 or parts[1:3] != ["interface", "submissions"] or parts[4] != "result":
-            return self.reply(404, {"error": "not found"})
-        submission = submissions.get(parts[3])
-        if submission is None:
-            return self.reply(404, {"error": "unknown submission_id"})
-        ids = receipt(parts[3], submission["key"])
-        submission["polls"] += 1
-        if submission["polls"] == 1 or args.mode == "never-end":
-            return self.reply(200, {**ids, "state": "running"})
-        self.reply(200, {**ids, "state": "ended"})
 
 
 if args.action == "catalog":

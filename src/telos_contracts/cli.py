@@ -20,7 +20,9 @@ def main(argv: list[str] | None = None) -> int:
         "--environment-image",
         help="for `system`: the environment image to run in its namespace (default: the stub)",
     )
-    run.add_argument("--timeout", type=float, default=60.0, help="seconds to wait for `ended`")
+    run.add_argument(
+        "--timeout", type=float, default=60.0, help="seconds to wait for the system's terminal"
+    )
     build = commands.add_parser("build-stubs", help="build the two stub images")
     build.add_argument("--mode", default="ok", help="a failure mode of the stubs, for tests")
     build.add_argument("--tag-suffix", default="", help="appended to each image tag")

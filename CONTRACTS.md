@@ -1,4 +1,4 @@
-# Telos contracts — version 0.7.0
+# Telos contracts — version 0.8.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -6,17 +6,17 @@ catalog of each kind. Python: `load_schema(name)`, `validate(name, data)`, `vali
 `measurement_names(catalog)`, `configuration_hash(configuration)`, `examples_dir()`, and the
 client library `Telemetry` in the package `telos_contracts`.
 
-This page says what the contract is under briefs B16 (`telos-program/briefs/B16-measurement-flow.md`)
-and B17 (`briefs/B17-readiness-record.md`). Every record a container writes has one envelope. The
-harness stores the payload as is and acts on three reserved records: the ready record, the
-measurement, and the terminal. This is the tag `v0.7.0`.
+This page says what the contract is under briefs B16 (`telos-program/briefs/B16-measurement-flow.md`),
+B17 (`briefs/B17-readiness-record.md`), and B19 (`briefs/B19-event-wait.md`). Every record a
+container writes has one envelope. The harness stores the payload as is and acts on three reserved
+records: the ready record, the measurement, and the terminal. The system's terminal is the end of
+its work. This is the tag `v0.8.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
 | `submission` | harness → Telos | The body of the submit call: `task`, the declarative prompt, and `key`, the arm key. |
 | `configuration` | harness → Telos | The configuration file of the Telos container, written from `TELOS_CONFIG` at start: the slots, the controls, `start_state`, and `limits`. The harness hashes it. |
 | `submission_receipt` | Telos → harness | The reply to the submit call. |
-| `submission_result` | Telos → harness | The reply to the result call: `state`, `running` or `ended`. |
 | `work_order` | Telos → agent | The message from Telos to its inner-loop agent. A system may put it in a payload. |
 | `work_result` | agent → Telos | The message from the agent to Telos. A system may put it in a payload. |
 | `record` | container → harness | One line of `records.jsonl` in the telemetry directory of the container: the envelope. |
@@ -33,7 +33,7 @@ environment's own telemetry, in its records only. `limits` holds `confidence_thr
 
 Every container writes one file, `<TELEMETRY_DIR>/records.jsonl`: one JSON object per line,
 appended as the record happens, flushed at once. Each line is a `record`. The harness reads the
-file at the end of the arm, also after a crash, and stores every line.
+file as it grows and stores every line the moment it is written, also after a crash.
 
 | Field | Meaning |
 | --- | --- |
@@ -59,8 +59,9 @@ detail}`: `status` one of `completed`, `stopped`, `failed`; `completed` a boolea
 a number or null; `detail` open JSON. A container may write `terminal` more than once; the last
 one is its final word. The environment writes one after each graded request and one at stop, so
 a killed environment still leaves a score. The system writes one when its loop ends, with `score`
-null. `status`, `completed`, and `score` are the only fields inside any payload that the harness
-reads.
+null; that record is the end of the system's work, and the harness asks the system nothing after
+the submission. `status`, `completed`, and `score` are the only fields inside any payload that the
+harness reads.
 
 ## The measurements in the catalog
 
@@ -121,14 +122,15 @@ image holds no credential and no git remote.
   first, then its own events, its measurements, and one `terminal` when its loop ends.
 - Telos gives `/workspace` to the inner-loop agent, one subdirectory `NNNN` per work order, and
   writes nothing else there. The harness reads it at the end and never changes it.
-- Two calls, each made by the harness with `docker exec` inside the container. No port is
-  published.
-  1. Submit: `POST /interface/submissions` with a `submission` body. Reply 201: a `submission_receipt`.
-  2. Result: `GET /interface/submissions/{submission_id}/result`. Reply 200: a `submission_result`.
-     The harness polls it until `state` is `ended`, or until `limits.time_limit_s` has passed.
+- One call, made by the harness with `docker exec` inside the container. No port is published.
+  Submit: `POST /interface/submissions` with a `submission` body. Reply 201: a
+  `submission_receipt`. The loop runs after the reply.
+- The end of the work is the system's `terminal` record in its stream. The harness reads the
+  stream as it grows and asks the system nothing after the submission. The container stays alive
+  until the harness stops it.
 - The front accepts any later prompt the same way. It refuses nothing.
-- A container that exits before `ended`, or a time limit that passes, is a crash. The harness reads
-  `records.jsonl` as it is.
+- A container that exits before its terminal, or a time limit that passes before it, is a
+  failure of the arm. The harness reads `records.jsonl` as it is.
 
 **The environment container.** It joins the network namespace of the Telos container. It reads
 `ARM_KEY`, `ENV_CONFIG` (opaque JSON from its catalog; for the puzzle: variant, seed, difficulty),
@@ -197,16 +199,16 @@ Each item names the `conform system` check that tests it.
    `submission` whose `key` is `ARM_KEY` and the example configuration (`null_form` in every
    slot, the standard controls) in `TELOS_CONFIG`, replies 201 (`submit-call`).
 6. The reply is a `submission_receipt` (`receipt-valid`) for the submitted key (`receipt-id`).
-7. Each result call replies 200 (`result-call`) with a `submission_result` (`result-valid`).
-8. The container stays alive until the result is `ended` (`alive`), and the result is `ended`
-   before the timeout (`ended`).
-9. `records.jsonl` exists in the telemetry directory after `ended` (`records-file`); every line
+7. A `terminal` record from the system appears in `records.jsonl` before the timeout
+   (`terminal`), and the container is still running when it does (`alive`). `conform` waits on
+   the record file as the harness does; it makes no call after the submission.
+8. `records.jsonl` exists in the telemetry directory after the terminal (`records-file`); every line
    validates as a `record`, with the reserved payloads (`records-lines`); the `seq` values are
    0, 1, 2, ... in order (`records-seq`); every `key` is the submitted key (`records-id`); every
    `measurement` name is in the catalog (`measurement-declared`); `ready` appears once
    (`ready-once`); the last `terminal` exists and its status is not `failed` (`terminal-status`).
-10. A second submission replies 201 with a valid receipt (`second-submit-call`,
-    `second-submit-receipt`).
+9. A second submission replies 201 with a valid receipt (`second-submit-call`,
+   `second-submit-receipt`).
 
 The check `environment-stub-ready` is the stub of the test itself, not a requirement.
 
@@ -236,6 +238,18 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. The two reserved payloads carry none; their envelope does. A
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
+
+## Changes to 0.8.0 (B19 step 1)
+
+The end of the system's work is its `terminal` record. The result call,
+`GET /interface/submissions/{submission_id}/result`, and its schema `submission_result` leave: the
+system container serves one call, the submit, writes its stream, and stays alive until the harness
+stops it. The harness reads the stream as it grows and asks the system nothing after the
+submission. `conform system` waits on the record file the same way: the checks `result-call`,
+`result-valid`, and `ended` leave; `terminal` (the record appears before the timeout) and `alive`
+(the container is running when it does) replace them. The system stub serves no `GET`; its mode
+`never-end` writes every record but the terminal. The example `result.json` leaves. No other
+schema field changed.
 
 ## Changes to 0.7.0 (B17 step 1)
 
@@ -304,8 +318,9 @@ trace call is a reader of that file. No schema field changed. Only the version n
    the controls, and thus also the reasoning effort.
 3. `model.id` and `configuration.controls.model_id` must be equal. The example test checks this.
 4. A time is UTC, RFC 3339, with `Z`. A `seq` starts at 0.
-5. The submit call gives a receipt at once, and the loop runs after the reply. The harness polls
-   the result. The record file is the one file a container writes.
+5. The submit call gives a receipt at once, and the loop runs after the reply. The record file is
+   the one file a container writes, and the system's terminal in it is the end of the work
+   (0.8.0).
 6. The example slot names, the form name `null_form`, and the example measurement names are
    examples only. The example score 0.9302 comes from the environment formula with `T` = 120 s
    and `P` = 60 s.
@@ -358,9 +373,12 @@ trace call is a reader of that file. No schema field changed. Only the version n
     fault until `conform` or the harness found it (0.7.0).
 27. `wait_ready` reads the first complete line of the file and decides on it at once: a first
     record that is not `ready` fails the check without waiting for the timeout. The
-    `ready-once` check counts at the end of the stream, after `ended` for a system and after
-    the stop for an environment (0.7.0).
+    `ready-once` check counts at the end of the stream, after the terminal for a system and
+    after the stop for an environment (0.7.0, 0.8.0).
 28. The stub check of `conform system` is `environment-stub-ready`, not a requirement of the
     image under test (0.7.0).
 29. The stub modes are `no-ready` (both stubs) and `ready-twice` (the system stub, which writes
     the second record by hand, as a system that writes the shape by hand would) (0.7.0).
+30. `conform` reads the record file with the same tolerance the harness has while a container
+    writes: an incomplete last line is not a record yet, and a line that does not parse is
+    skipped in the wait and reported by `records-lines` at the end (0.8.0).
