@@ -30,7 +30,8 @@ five items the harness enforces and when, is `docs/mountable_repository.md` in t
 
    No `file://` source, no wheel copied in, no build script, no `ARG`, no `LABEL`. The harness
    tags the image `<name>:<commit>` and reads no label. A repository never builds its own image.
-   These are items 1, 2, and 4 of the standard, `docs/mountable_repository.md` in the harness.
+   The user that runs the agent tool has the home `/home/agent`. These are items 1, 2, and 4 of
+   the standard, `docs/mountable_repository.md` in the harness.
 2. **Print its catalog.** `docker run --rm <image> catalog` prints one JSON document and exits
    0. It starts no server and calls no model. The catalog declares what exists: the forms or
    the variants, and the measurements the image writes, each with a role.
@@ -52,6 +53,9 @@ five items the harness enforces and when, is `docs/mountable_repository.md` in t
    evidence; `telos-experiment build <name> <ref>` is the command. The episode must end within
    120 s and must need no credential and no model: the example configuration runs on its own.
    A version that did not pass is not offered by the launch page and is refused by the runner.
+7. **Expect the logins.** In an experiment the harness copies the login files of its computer
+   into `/home/agent` before start, the same for every image; it records their names, never
+   their content; the conformance episode copies none. There is no API key and no key variable.
 
 The burden of a repository is to name its measurements and call four functions of the client
 library, `Telemetry`: `ready`, `emit`, `measure`, `terminal`. It designs no table and no schema. The
@@ -62,7 +66,7 @@ harness stores every record and draws every measurement by its role.
 The schemas in `schemas/` are the one source of truth; `CONTRACTS.md` at the root of this
 package summarizes them and lists the checks. The harness is `telos-experiment-harness`; its
 README links here, and its `docs/mountable_repository.md` is the standard of a mountable
-repository. The design is briefs B16, B17, B20, and B20.1 of the program,
+repository. The design is briefs B16, B17, B20, B20.1, and B21.1 of the program,
 `briefs/B16-measurement-flow.md`, `briefs/B17-readiness-record.md`, `briefs/B20-registry.md`,
-and `briefs/B20.1-contracts-buildable.md`, and the drawn page `measurement-flow.html` next to
-this file.
+`briefs/B20.1-contracts-buildable.md`, and `briefs/B21.1-contracts-inputs.md`, and the drawn page
+`measurement-flow.html` next to this file.

@@ -1,4 +1,4 @@
-# Telos contracts — version 0.9.0
+# Telos contracts — version 0.10.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -7,28 +7,31 @@ catalog of each kind. Python: `load_schema(name)`, `validate(name, data)`, `vali
 client library `Telemetry` in the package `telos_contracts`.
 
 This page says what the contract is under briefs B16 (`telos-program/briefs/B16-measurement-flow.md`),
-B17 (`briefs/B17-readiness-record.md`), B19 (`briefs/B19-event-wait.md`), and B20.1
-(`briefs/B20.1-contracts-buildable.md`). Every record a container writes has one envelope. The
-harness stores the payload as is and acts on three reserved records: the ready record, the
-measurement, and the terminal. The system's terminal is the end of its work. The harness builds
-each image and is the one driver of the conformance episode; this package is the judge. This is
-the tag `v0.9.0`.
+B17 (`briefs/B17-readiness-record.md`), B19 (`briefs/B19-event-wait.md`), B20.1
+(`briefs/B20.1-contracts-buildable.md`), and B21.1 (`briefs/B21.1-contracts-inputs.md`). Every
+record a container writes has one envelope. The harness stores the payload as is and acts on three
+reserved records: the ready record, the measurement, and the terminal. The system's terminal is
+the end of its work. The harness builds each image and is the one driver of the conformance
+episode; this package is the judge. No name in the contract belongs to one system: the variables
+are `SYSTEM_COMMIT` and `SYSTEM_CONFIG`, the configuration file is `/etc/system/config.json`, and
+the user that runs the agent tool has the home `/home/agent`, where the harness copies the login
+files of its computer before start. This is the tag `v0.10.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
-| `submission` | harness → Telos | The body of the submit call: `task`, the declarative prompt, and `key`, the arm key. |
-| `configuration` | harness → Telos | The configuration file of the Telos container, written from `TELOS_CONFIG` at start: the slots, the controls, `start_state`, and `limits`. The harness hashes it. |
-| `submission_receipt` | Telos → harness | The reply to the submit call. |
-| `work_order` | Telos → agent | The message from Telos to its inner-loop agent. A system may put it in a payload. |
-| `work_result` | agent → Telos | The message from the agent to Telos. A system may put it in a payload. |
+| `submission` | harness → system | The body of the submit call: `task`, the declarative prompt, and `key`, the arm key. |
+| `configuration` | harness → system | The configuration file of the system container, written from `SYSTEM_CONFIG` at start: the slots, the controls, `start_state`, and `limits`. The harness hashes it. |
+| `submission_receipt` | system → harness | The reply to the submit call. |
+| `work_order` | system → agent | The message from the system to its inner-loop agent. A system may put it in a payload. |
+| `work_result` | agent → system | The message from the agent to the system. A system may put it in a payload. |
 | `record` | container → harness | One line of `records.jsonl` in the telemetry directory of the container: the envelope. |
 | `measurement` | container → harness | The payload of a record whose event is `measurement`: a name and a number. |
 | `terminal` | container → harness | The payload of a record whose event is `terminal`: the final word of the container. |
 | `system_catalog` | system → harness | The output of `<image> catalog` of a system. The slots, the forms, the params, the controls, the measurements. |
 | `environment_catalog` | environment → harness | The output of `<image> catalog` of an environment. The variants, the difficulty params, the measurements. |
-| `conformance_evidence` | harness → judge | What one conformance episode produced: the catalog, the arm's ending, the submission and its receipt, every record line of both containers, the two probes. `judge_episode` reads only this. |
+| `conformance_evidence` | harness → judge | What one conformance episode produced: the catalog, the arm's ending, the submission and its receipt, every record line of both containers, the three probes. `judge_episode` reads only this. |
 
-Telos never receives a count of attempts, a budget, or a rule about attempts. Attempts are the
+The system never receives a count of attempts, a budget, or a rule about attempts. Attempts are the
 environment's own telemetry, in its records only. `limits` holds `confidence_threshold`,
 `time_limit_s`, and `spending_limit_usd`.
 
@@ -102,29 +105,32 @@ file, not the library.
 
 ## Entry points
 
-Telos is one system. Its code includes a front for submissions. The prompt enters there, and Telos
-packages the context for the agent. The agent acts on the environment as it chooses. Telos sends no
-request to the environment.
+The system under test has a front for submissions. The prompt enters there, and the system
+packages the context for its agent. The agent acts on the environment as it chooses. The system
+sends no request to the environment.
 
 Each system is an image. For each arm the harness launches one container of each. A startup script
 in the container runs once, reads the variables, configures the system, and starts it. The system
 itself reads no variable. Both containers of an arm get the same key, `ARM_KEY`, whose value is
 `<run_id>-<arm>`. The submission `key` equals it.
 
-**The Telos container.** Its startup script reads `ARM_KEY`, `TELOS_COMMIT`, `TELOS_CONFIG` (the
-configuration as JSON), `TELEMETRY_DIR`, and `ENVIRONMENT_URL` (`http://localhost:8000`). The
-script writes `TELOS_CONFIG` to `/etc/telos/config.json`, read-only, owned by root, and starts
-Telos as an unprivileged user with the file, the key, and the directories as flags. Telos reads the
-file once, at start. The front listens on `localhost:8090` inside the container. Once the front is
-bound, and before it serves its first request, Telos writes `ready` as the first record of its
-stream; the harness waits for that record. The image declares no probe. `docker run <image> catalog`
-prints the catalog. In an experiment the harness copies the host's `~/.codex` into the container
-before start; in the conformance episode it copies nothing. The image holds no credential and no
-git remote.
+**The system container.** Its startup script reads `ARM_KEY`, `SYSTEM_COMMIT`, `SYSTEM_CONFIG`
+(the configuration as JSON), `TELEMETRY_DIR`, and `ENVIRONMENT_URL` (`http://localhost:8000`). The
+script writes `SYSTEM_CONFIG` to `/etc/system/config.json`, read-only, owned by root, and starts
+the system as an unprivileged user with the file, the key, and the directories as flags. The
+system reads the file once, at start. The front listens on `localhost:8090` inside the container.
+Once the front is bound, and before it serves its first request, the system writes `ready` as the
+first record of its stream; the harness waits for that record. The image declares no probe.
+`docker run <image> catalog` prints the catalog. The user that runs the agent tool has the home
+`/home/agent`, fixed by the contract. In an experiment the harness copies the login files of its
+computer into that home before start, one file per login, the same for every image; the table of
+the two logins and their paths is on the system page, `docs/joining-the-harness/system-repo.md`.
+It records their names, never their content; there is no API key and no key variable. In the
+conformance episode it copies nothing. The image holds no credential and no git remote.
 
-- Telos writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`: `ready`
-  first, then its own events, its measurements, and one `terminal` when its loop ends.
-- Telos gives `/workspace` to the inner-loop agent, one subdirectory `NNNN` per work order, and
+- The system writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`:
+  `ready` first, then its own events, its measurements, and one `terminal` when its loop ends.
+- The system gives `/workspace` to the inner-loop agent, one subdirectory `NNNN` per work order, and
   writes nothing else there. The harness reads it at the end and never changes it.
 - One call, made by the harness with `docker exec` inside the container. No port is published.
   Submit: `POST /interface/submissions` with a `submission` body. Reply 201: a
@@ -136,9 +142,12 @@ git remote.
 - A container that exits before its terminal, or a time limit that passes before it, is a
   failure of the arm. The harness reads `records.jsonl` as it is.
 
-**The environment container.** It joins the network namespace of the Telos container. It reads
+**The environment container.** It joins the network namespace of the system container. It reads
 `ARM_KEY`, `ENV_CONFIG` (opaque JSON from its catalog; for the puzzle: variant, seed, difficulty),
-and `TELEMETRY_DIR`. The puzzle starts at process start from `ENV_CONFIG`.
+and `TELEMETRY_DIR`. The puzzle starts at process start from `ENV_CONFIG`. The user that runs the
+process has the home `/home/agent`, and the harness copies the same login files into it before
+start, so that an environment that grades with an agent of its own can run it; in the conformance
+episode it copies nothing.
 
 - One listener, port `8000`, the front of the environment. No `/control` route exists. The
   capture part has no port. No probe route exists: every request the listener receives is a
@@ -149,7 +158,7 @@ and `TELEMETRY_DIR`. The puzzle starts at process start from `ENV_CONFIG`.
   request, as it happens; its measurements when they change; a `terminal` after each graded
   request and at stop, with the score, and the answer key in `detail`. The stop (`SIGTERM`)
   writes the final terminal.
-- The harness gets the score from the last terminal of the environment, never from Telos.
+- The harness gets the score from the last terminal of the environment, never from the system.
 
 ## The catalog command
 
@@ -185,9 +194,10 @@ enforces it), *the catalog* (`judge_catalog(kind, document)`), and *the mount* (
 evidence)`). The harness runs one **conformance episode** with the code that runs an arm of an
 experiment: the image under test, the catalog's example configuration (`null_form` in every slot,
 the first value of each control), and a counterpart of the other kind in its namespace, the
-contracts' stub unless the build names another; no login file; two probes by `docker exec` after
-both containers are ready and before the submission (the owner and mode of `/etc/telos/config.json`;
-the status of `GET /control/`); one submission; the wait for the system's terminal. The episode
+contracts' stub unless the build names another; no login file; three probes by `docker exec`
+after both containers are ready and before the submission (the owner and mode of
+`/etc/system/config.json`; the owner of `/home/agent` in the container under test; the status of
+`GET /control/`); one submission; the wait for the system's terminal. The episode
 must end within 120 s (a build request may raise the bound), so the example configuration must run
 on its own: no credential, no model call, no network the image does not carry. The harness writes
 the evidence as one `conformance_evidence` document and hands it to the judge. The version row
@@ -216,9 +226,10 @@ Each item names the check that tests it.
    under `validate_catalog` (`catalog-valid`) and is of the system kind (`catalog-kind`).
 2. Started with the five variables, the first record of `records.jsonl` in the mounted telemetry
    directory is `ready` (`system-ready`). The counterpart's is too (`environment-ready`).
-3. `/etc/telos/config.json` is owned by root and read-only: mode 444, 440, or 400 (`config-file`).
+3. `/etc/system/config.json` is owned by root and read-only: mode 444, 440, or 400 (`config-file`).
+   `/home/agent` exists: the home the harness copies the login files into (`agent-home`).
 4. `POST /interface/submissions` at `localhost:8090`, with a `submission` whose `key` is `ARM_KEY`
-   and the example configuration in `TELOS_CONFIG`, replies 201 (`submit-call`) with a
+   and the example configuration in `SYSTEM_CONFIG`, replies 201 (`submit-call`) with a
    `submission_receipt` (`receipt-valid`) for the key of the records (`receipt-id`).
 5. A `terminal` record from the system appears in its stream (`terminal`); the container did not
    exit before it (`alive`); the arm ended within the time limit, 120 s by default
@@ -243,7 +254,8 @@ Each item names the check that tests it.
    (`environment-ready`). The counterpart's is too (`system-ready`).
 3. The stream holds at least one record of a request for `GET /`, a record whose payload holds
    `"method": "GET"` and `"path": "/"`; the stub system makes that request (`environment-url`).
-   `GET /control/` replies 404 from inside the namespace (`no-control`).
+   `GET /control/` replies 404 from inside the namespace (`no-control`). `/home/agent` exists:
+   the home the harness copies the login files into (`agent-home`).
 4. Every line validates as a `record` (`records-lines`); `seq` in order (`records-seq`); one key,
    the key of the counterpart's records (`records-id`); every measurement declared
    (`measurement-declared`); `ready` once (`ready-once`).
@@ -256,6 +268,23 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. The two reserved payloads carry none; their envelope does. A
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
+
+## Changes to 0.10.0 (B21.1)
+
+Neutral names, the agent home, and the login copy; no catalog schema changes. The two variables
+of the system contract that named the system are `SYSTEM_COMMIT` and `SYSTEM_CONFIG` (they were
+`TELOS_COMMIT` and `TELOS_CONFIG`); the configuration file is `/etc/system/config.json` (it was
+`/etc/telos/config.json`). `telos_contracts.judge` exports both paths the harness acts on:
+`CONFIG_PATH` and the new `AGENT_HOME = "/home/agent"`, the home of the user that runs the agent
+tool, fixed by the contract for every image. In an experiment the harness copies the login files
+of its computer into that home of both containers before start, one file per login
+(`~/.codex/auth.json`, `~/.claude/.credentials.json`), the same for every image; it records the
+names, never the content; the conformance episode copies none; there is no API key and no key
+variable (it copied `~/.codex/auth.json` into `/home/telos/.codex/`, the system's path, before).
+`conformance_evidence.probes` gains a third probe, `agent_home`, the owner of `/home/agent` in the
+container under test or null when the directory does not exist, and `judge_episode` gains the
+check `agent-home` for both kinds. The stubs read the new names and run as the user `agent`, so
+their home is `/home/agent`. The example evidence documents carry the third probe.
 
 ## Changes to 0.9.0 (B20.1)
 
@@ -377,12 +406,13 @@ trace call is a reader of that file. No schema field changed. Only the version n
     call (0.5.0).
 13. `--image` of `conform` is one image name. The old `--command` form is gone with the process
     contract (0.5.0).
-14. The front port `8090` and the file `/etc/telos/config.json` are fixed by the contract, so
-    the harness and `conform` know where to send the prompt and what to check (0.5.0).
+14. The front port `8090` and the file `/etc/system/config.json` are fixed by the contract, so
+    the harness knows where to send the prompt and what to check (0.5.0; the path was renamed
+    in 0.10.0).
 15. `configuration_hash` hashes `slots` and `controls` only. The model, the start state, and
     the limits are in the file but not in the identity of the forms; a different time limit is
     the same configuration (0.5.0).
-16. The stub images run their process as the user `telos`, uid 1000, so the files it writes in
+16. The stub images run their process as the user `agent`, uid 1000 (`telos` before 0.10.0), so the files it writes in
     the mounted directories belong to the owner of those directories on a host where that user
     is uid 1000. A system image or an environment image chooses its own user (0.5.0).
 17. The startup script passes the variables to the process as flags. The process reads no

@@ -16,6 +16,15 @@ fills with the contracts package at the version it runs. The harness tags the im
 and serves no probe route: readiness is the `ready` record, below. It needs no HTTP client of
 its own: in the conformance episode the stub system calls it, as an agent would.
 
+The user that runs the process has the home `/home/agent`; the contract fixes that home. Before
+start, in an experiment, the harness copies the login files of its computer into that home, the
+same two files to the same paths as for the system (the table on
+[the system page](system-repo.md), "The image"), only the files that exist. So an environment
+that grades with an agent of its own can run it. An
+environment that runs no agent ignores them. The startup script may `chown` them to that user.
+The harness records the names of the logins it handed, never their content. In the conformance
+episode nothing is copied in.
+
 ## The three variables
 
 The startup script reads them once. The process reads none.
@@ -72,6 +81,7 @@ See [the telemetry](telemetry.md).
 The harness builds the image, runs one conformance episode with the stub system in the same
 namespace (`ENV_CONFIG` as the first variant, seed 1, and the difficulty examples), and judges
 the evidence: `telos-experiment build <name> <ref>` prints `passed`. The stub system makes one
-`GET /`; the environment must record it. The episode must end within 120 s.
-`telos-contracts judge environment <evidence.json>` is the same judge from the terminal. See
-[the conformance gate](conformance.md).
+`GET /`; the environment must record it. The probe `agent_home` reads the owner of `/home/agent`
+in the environment container, and the check `agent-home` fails when the directory does not
+exist. The episode must end within 120 s. `telos-contracts judge environment <evidence.json>`
+is the same judge from the terminal. See [the conformance gate](conformance.md).

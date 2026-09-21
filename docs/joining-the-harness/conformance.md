@@ -13,7 +13,7 @@ needs no credential.
 | --- | --- | --- | --- |
 | Buildable | A `Dockerfile` at the root of the tree; `docker build` with no argument succeeds; the contracts come from the named context `contracts`. | At register and at build. | The harness's build itself. |
 | The catalog | One valid document of the kind. | At build, after the image is built. | `judge_catalog(kind, document)`. |
-| The mount | One conformance episode: the image mounted with the example configuration and a counterpart of the other kind; `ready`, the submission, the records, the terminal, the two probes. | At build, once per built commit. | `judge_episode(kind, evidence)` over the evidence document the harness writes. |
+| The mount | One conformance episode: the image mounted with the example configuration and a counterpart of the other kind; `ready`, the submission, the records, the terminal, the three probes. | At build, once per built commit. | `judge_episode(kind, evidence)` over the evidence document the harness writes. |
 
 A fourth gate is not the judge's. A configuration against a catalog (the slots exist, the
 params are typed, the arms differ in one key) is per experiment and runs at launch in the
@@ -28,9 +28,9 @@ slot, the first value of each control) and a counterpart of the other kind in on
 namespace. The counterpart is the latest passed version of the contracts' stub of the other
 kind, `stub-environment` for a system and `stub-system` for an environment, unless the build
 names another. No login file is copied in. After both containers are ready and before the
-submission, two probes run by `docker exec` as isolation rules: the owner and the mode of
-`/etc/telos/config.json` in the system container, and the status of `GET /control/` from inside
-the namespace. The harness submits once, waits for the system's terminal as it does in an
+submission, three probes run by `docker exec`: the owner and the mode of
+`/etc/system/config.json` in the system container, the owner of `/home/agent` in the container
+under test, and the status of `GET /control/` from inside the namespace. The harness submits once, waits for the system's terminal as it does in an
 experiment, stops the environment first, and drains both streams. The episode must end within
 120 s; a build request may raise the bound.
 
@@ -53,7 +53,7 @@ conformance run, from the run's rows and files. Its schema is `conformance_evide
 | `arm` | `status` (`completed`, `stopped`, `failed`), `failures` (a list of `{step, message}`, the harness's words), `ended_within_limit`. |
 | `submit` | `status` (the HTTP status of the submission), `receipt` (the reply as JSON, or null). |
 | `records` | `system` and `environment`: the lines of each `records.jsonl` as written, a list of strings. |
-| `probes` | `config_file` (`stat -c '%U %a' /etc/telos/config.json`, or null), `control_route` (the HTTP status of `GET /control/`, or null). |
+| `probes` | `config_file` (`stat -c '%U %a' /etc/system/config.json`, or null), `control_route` (the HTTP status of `GET /control/`, or null), `agent_home` (`stat -c '%U' /home/agent` in the container under test, or null when the directory does not exist). |
 
 The judge reads only this. A person can write one by hand from any container run. Two passing
 examples are in `examples/episode-001/`, `conformance.evidence.system.json` and
@@ -94,7 +94,8 @@ place; no Docker.
 | --- | --- |
 | `system-ready` | The first record of the system's stream is `ready`. |
 | `environment-ready` | The first record of the counterpart's stream is `ready`. |
-| `config-file` | `/etc/telos/config.json` is owned by `root` with mode 444, 440, or 400: an isolation rule of the standard. |
+| `config-file` | `/etc/system/config.json` is owned by `root` with mode 444, 440, or 400: an isolation rule of the standard. |
+| `agent-home` | `/home/agent` exists in the system container: the home the harness copies the login files into, with no login copied here. |
 | `submit-call` | The submission replied 201. |
 | `receipt-valid` | The reply validates as a `submission_receipt`. |
 | `receipt-id` | The receipt names the key of the records. |
@@ -116,6 +117,7 @@ place; no Docker.
 | `system-ready` | The first record of the counterpart's stream is `ready`. |
 | `environment-url` | The environment recorded at least one request for `GET /`: a record whose payload holds `"method": "GET"` and `"path": "/"`. The stub system makes that request. |
 | `no-control` | `GET /control/` replied 404 from inside the namespace: an isolation rule of the standard. |
+| `agent-home` | `/home/agent` exists in the environment container: the home the harness copies the login files into, with no login copied here. |
 | `records-lines`, `records-seq`, `records-id`, `measurement-declared`, `ready-once` | As for a system, over the environment's stream. |
 | `terminal-file` | The environment wrote a `terminal` after the stop. |
 | `terminal-valid` | The last terminal validates. |
@@ -130,7 +132,7 @@ counterpart's, judged under its own kind.
 ```
 FAIL records-lines: line 3 does not validate: 'time' is a required property
 FAIL terminal-status: not reached: no terminal record
-judge system: 16 of 18 checks passed
+judge system: 17 of 19 checks passed
 ```
 
 One line per check, in the order of the requirements in `CONTRACTS.md`; the last line is the
