@@ -1,4 +1,4 @@
-# Telos contracts — version 0.10.0
+# Telos contracts — version 0.11.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -8,14 +8,15 @@ client library `Telemetry` in the package `telos_contracts`.
 
 This page says what the contract is under briefs B16 (`telos-program/briefs/B16-measurement-flow.md`),
 B17 (`briefs/B17-readiness-record.md`), B19 (`briefs/B19-event-wait.md`), B20.1
-(`briefs/B20.1-contracts-buildable.md`), and B21.1 (`briefs/B21.1-contracts-inputs.md`). Every
-record a container writes has one envelope. The harness stores the payload as is and acts on three
-reserved records: the ready record, the measurement, and the terminal. The system's terminal is
-the end of its work. The harness builds each image and is the one driver of the conformance
-episode; this package is the judge. No name in the contract belongs to one system: the variables
-are `SYSTEM_COMMIT` and `SYSTEM_CONFIG`, the configuration file is `/etc/system/config.json`, and
-the user that runs the agent tool has the home `/home/agent`, where the harness copies the login
-files of its computer before start. This is the tag `v0.10.0`.
+(`briefs/B20.1-contracts-buildable.md`), B21.1 (`briefs/B21.1-contracts-inputs.md`), and B24
+(`briefs/B24-grade-phase.md`). Every record a container writes has one envelope. The harness
+stores the payload as is and acts on three reserved records: the ready record, the measurement,
+and the terminal. The system's terminal is the end of its work; the environment's terminal after
+the grade signal is the grade. The harness builds each image and is the one driver of the
+conformance episode; this package is the judge. No name in the contract belongs to one system:
+the variables are `SYSTEM_COMMIT` and `SYSTEM_CONFIG`, the configuration file is
+`/etc/system/config.json`, and the user that runs the agent tool has the home `/home/agent`,
+where the harness copies the login files of its computer before start. This is the tag `v0.11.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
@@ -63,11 +64,12 @@ when one exists ("2 of 7"). The harness stores it; it does not know what the nam
 **A terminal** is a record with `event` `terminal` and the payload `{status, completed, score,
 detail}`: `status` one of `completed`, `stopped`, `failed`; `completed` a boolean or null; `score`
 a number or null; `detail` open JSON. A container may write `terminal` more than once; the last
-one is its final word. The environment writes one after each graded request and one at stop, so
-a killed environment still leaves a score. The system writes one when its loop ends, with `score`
-null; that record is the end of the system's work, and the harness asks the system nothing after
-the submission. `status`, `completed`, and `score` are the only fields inside any payload that the
-harness reads.
+one is its final word. The system writes one when its loop ends, with `score` null; that record
+is the end of the system's work, and the harness asks the system nothing after the submission.
+The environment writes one on the grade signal, the grade of the arm; one after each graded
+request if it grades as it goes; and one at stop, which says what it knew if the grade was cut
+short. `status`, `completed`, and `score` are the only fields inside any payload that the harness
+reads.
 
 ## The measurements in the catalog
 
@@ -155,9 +157,15 @@ episode it copies nothing.
   `docker run <image> catalog` prints the catalog.
 - It writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`: `ready`
   first, once the listener is bound and before the first request; at least one record per
-  request, as it happens; its measurements when they change; a `terminal` after each graded
-  request and at stop, with the score, and the answer key in `detail`. The stop (`SIGTERM`)
-  writes the final terminal.
+  request, as it happens; its measurements when they change; a `terminal` whenever it has a
+  score to give, with the answer key in `detail`.
+- When the system's work has ended, the harness stops the system container and sends the
+  environment's process `SIGUSR1`, the grade signal. The environment grades what it has and
+  writes one `terminal`: the grade, the score of the arm. It writes one even when nothing changed
+  since its last terminal. The harness waits `grade_limit_s` for it, a bound the experiment sets.
+  Then the harness stops it (`SIGTERM`); the stop writes one more terminal, which says what the
+  grader knew if the grade was cut short. Both handlers are in the process, standard library, no
+  thread; the startup script `exec`s the process so that the signals reach it.
 - The harness gets the score from the last terminal of the environment, never from the system.
 
 ## The catalog command
@@ -197,9 +205,11 @@ the first value of each control), and a counterpart of the other kind in its nam
 contracts' stub unless the build names another; no login file; three probes by `docker exec`
 after both containers are ready and before the submission (the owner and mode of
 `/etc/system/config.json`; the owner of `/home/agent` in the container under test; the status of
-`GET /control/`); one submission; the wait for the system's terminal. The episode
-must end within 120 s (a build request may raise the bound), so the example configuration must run
-on its own: no credential, no model call, no network the image does not carry. The harness writes
+`GET /control/`); one submission; the wait for the system's terminal; the stop of the system
+container; the grade signal to the environment and the wait for its terminal after it; the stop
+of the environment. Each phase must end within 120 s (a build request may raise the bound; the
+episode's `grade_limit_s` is its `time_limit_s`), so the example configuration must run on its
+own: no credential, no model call, no network the image does not carry. The harness writes
 the evidence as one `conformance_evidence` document and hands it to the judge. The version row
 keeps the checks with the run they came from.
 
@@ -259,8 +269,10 @@ Each item names the check that tests it.
 4. Every line validates as a `record` (`records-lines`); `seq` in order (`records-seq`); one key,
    the key of the counterpart's records (`records-id`); every measurement declared
    (`measurement-declared`); `ready` once (`ready-once`).
-5. After the stop, the last `terminal` exists (`terminal-file`), validates (`terminal-valid`), has
-   a numeric `score` (`terminal-score`), and its `detail` is not null (`terminal-detail`).
+5. After the grade signal (`SIGUSR1`), a `terminal` follows: one with a `seq` greater than the
+   last terminal's before the signal (`graded`), within `grade_limit_s` (`graded-within-limit`).
+   The last `terminal` validates (`terminal-valid`), has a numeric `score` (`terminal-score`),
+   and its `detail` is not null (`terminal-detail`).
 
 ## Version rule
 
@@ -268,6 +280,26 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. The two reserved payloads carry none; their envelope does. A
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
+
+## Changes to 0.11.0 (B24)
+
+The grade phase; no message schema changes but `conformance_evidence`. The end of an arm is two
+events: the system's `terminal`, and the environment's `terminal` after the grade signal. When
+the system's work has ended, the harness stops the system container and sends the environment's
+process `SIGUSR1`; the environment grades what it has and writes one terminal, the grade, even
+when nothing changed; the harness waits `grade_limit_s` for it, a bound the experiment sets;
+then the harness stops the environment, and the stop terminal stays for a grade cut short. The
+score is no longer a side effect of the stop (before, the stop wrote "the final terminal", and a
+grader that needed more than Docker's grace would have died ungraded). `conformance_evidence`
+gains `grade_limit_s`, `grade` (`requested`, `terminal_seq_before`), and
+`arm.graded_within_limit`, all required. For an environment the check `terminal-file` (the last
+terminal after the stop) leaves, and `graded` (a terminal with a `seq` greater than
+`terminal_seq_before`; not reached when no signal was sent) and `graded-within-limit` come in;
+`terminal-valid`, `terminal-score`, and `terminal-detail` read the last terminal as before. The
+system checks are unchanged. The stub environment handles `SIGUSR1` by writing its terminal and
+going on; its `SIGTERM` handler is as before. The library `Telemetry` is unchanged. The example
+environment stream holds the grade terminal, and both example evidence documents carry the new
+fields.
 
 ## Changes to 0.10.0 (B21.1)
 
@@ -402,8 +434,8 @@ trace call is a reader of that file. No schema field changed. Only the version n
     episode passes each set as the contract says (0.5.0).
 11. The system judgement checks the terminal status and the key. A system whose null-form run ends
     with a `failed` terminal is not mountable (0.4.0, 0.6.0).
-12. The environment judgement reads the terminal from the file after the stop. There is no outcome
-    call (0.5.0).
+12. The environment judgement reads the terminal from the file. There is no outcome call (0.5.0).
+    Since 0.11.0 the terminal it asks for is the one after the grade signal.
 13. `--image` of `conform` is one image name. The old `--command` form is gone with the process
     contract (0.5.0).
 14. The front port `8090` and the file `/etc/system/config.json` are fixed by the contract, so
@@ -443,6 +475,11 @@ trace call is a reader of that file. No schema field changed. Only the version n
     record that is not `ready` fails the check without waiting for the timeout. The
     `ready-once` check counts at the end of the stream, after the terminal for a system and
     after the stop for an environment (0.7.0, 0.8.0).
+30. The grade is the environment's first terminal with a `seq` greater than the last one before
+    the signal, from the `seq` every record carries; there is no marker field in the payload and
+    no second event name. A grade that was not requested (the environment was not running after
+    the system's phase) leaves `graded` and `graded-within-limit` not reached rather than failed:
+    the fault is the exit the arm already recorded (0.11.0).
 28. Until 0.8.0 the stub's readiness was its own check, `environment-stub-ready`, not a requirement
     of the image under test; since 0.9.0 the counterpart's `ready` is judged under the same name as
     the kind's own, `environment-ready` or `system-ready` (0.7.0, 0.9.0).

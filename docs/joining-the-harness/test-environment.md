@@ -3,8 +3,9 @@
 A test environment is the source of the score. The harness launches one container of its image
 for each arm, in the network namespace of the system container, so the agent reaches it at
 `http://localhost:8000` and nothing else can. The environment grades what the agent does and
-writes the score. This page lists what the image must do. `CONTRACTS.md` "Requirements for a
-mountable environment" names the check of each item.
+writes the score. When the system's work has ended, the harness sends it one grade signal, and
+its next terminal is the grade. This page lists what the image must do. `CONTRACTS.md`
+"Requirements for a mountable environment" names the check of each item.
 
 ## The image
 
@@ -69,12 +70,37 @@ The process writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by
   (for example `request`) and an open payload (for example the method, the path, the status).
 - A `measurement` when a value it declares changes: for example a `progress` count of stages
   with the total in `of`, or a `count` of attempts.
-- A `terminal` after each graded request and one at stop (`SIGTERM`), so a killed environment
-  still leaves a score: `status`, `completed`, a numeric `score`, and `detail` that is not
-  null, holding what a reader needs, for example the answer key, the variant, the seed, and
-  the elapsed time. The last terminal is the score of the arm.
+- A `terminal` whenever it has a score to give: `status`, `completed`, a numeric `score`, and
+  `detail` that is not null, holding what a reader needs, for example the answer key, the
+  variant, the seed, and the elapsed time. A puzzle that grades as it goes writes one after
+  each graded request. Every environment writes one on the grade signal, below. The last
+  terminal is the score of the arm.
 
 See [the telemetry](telemetry.md).
+
+## The grade signal
+
+The end of an arm is two events. The first is the system's `terminal`: its work is done. The
+harness then stops the system container, and sends the environment's process `SIGUSR1`, the
+grade signal. The environment grades what it has and writes one `terminal`: the grade, the
+score of the arm. It writes one even when nothing changed since its last terminal. A puzzle
+that grades every request answers at once with the terminal it already holds. A grader that
+knows nothing until the system stops runs its tests first, and writes the terminal when they
+are done. The harness waits `grade_limit_s` for that terminal, a bound the experiment sets, not
+the image; a grade that does not come within it is a failed arm.
+
+Then the harness stops the environment (`SIGTERM`). The stop writes one more terminal, which
+says what the grader knew if the grade was cut short: by the bound, or by a person's stop. The
+process handles both signals in the standard library, in the process, with no thread:
+
+```python
+signal.signal(signal.SIGUSR1, grade)  # writes the terminal and returns
+signal.signal(signal.SIGTERM, stop)   # writes the terminal and exits
+```
+
+The harness sends the signal to the container's process (`docker kill --signal=USR1`), so the
+startup script must `exec` the process as PID 1, as the stub's does. The harness never calls
+the environment: no route, no file, no second port carries the signal.
 
 ## The gate
 
@@ -83,5 +109,7 @@ namespace (`ENV_CONFIG` as the first variant, seed 1, and the difficulty example
 the evidence: `telos-experiment build <name> <ref>` prints `passed`. The stub system makes one
 `GET /`; the environment must record it. The probe `agent_home` reads the owner of `/home/agent`
 in the environment container, and the check `agent-home` fails when the directory does not
-exist. The episode must end within 120 s. `telos-contracts judge environment <evidence.json>`
-is the same judge from the terminal. See [the conformance gate](conformance.md).
+exist. The episode sends the grade signal as an experiment does; the check `graded` fails when
+no terminal follows it. Each phase of the episode must end within 120 s. `telos-contracts judge
+environment <evidence.json>` is the same judge from the terminal. See
+[the conformance gate](conformance.md).

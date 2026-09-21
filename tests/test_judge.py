@@ -46,7 +46,8 @@ ENVIRONMENT_CHECKS = [
     "records-id",
     "measurement-declared",
     "ready-once",
-    "terminal-file",
+    "graded",
+    "graded-within-limit",
     "terminal-valid",
     "terminal-score",
     "terminal-detail",
@@ -284,12 +285,73 @@ def test_an_environment_that_recorded_no_get_of_the_root_fails_environment_url()
     assert set(failed(judge_episode("environment", data))) == {"environment-url", "records-seq"}
 
 
-def test_an_environment_with_no_terminal_fails_terminal_file_and_the_three_after_are_not_reached():
+def test_an_environment_with_no_terminal_fails_graded_and_the_three_after_are_not_reached():
     data = evidence("environment")
-    data["records"]["environment"] = data["records"]["environment"][:-1]
+    data["records"]["environment"] = [
+        line for line in data["records"]["environment"] if '"event": "terminal"' not in line
+    ]
+    data["grade"]["terminal_seq_before"] = None
     problems = failed(judge_episode("environment", data))
-    assert set(problems) == {"terminal-file", "terminal-valid", "terminal-score", "terminal-detail"}
+    assert set(problems) == {"graded", "terminal-valid", "terminal-score", "terminal-detail"}
+    assert problems["graded"] == "no terminal after the grade signal"
     assert problems["terminal-score"] == "not reached: no terminal record"
+
+
+def test_the_example_environment_is_graded_by_the_terminal_after_the_one_before_the_signal():
+    # The example stream: a terminal at seq 4 after the graded request, the grade at seq 5.
+    data = evidence("environment")
+    assert data["grade"] == {"requested": True, "terminal_seq_before": 4}
+    seqs = [json.loads(line)["seq"] for line in data["records"]["environment"]
+            if '"event": "terminal"' in line]
+    assert seqs == [4, 5]
+    assert failed(judge_episode("environment", data)) == {}
+
+
+def test_an_environment_whose_last_terminal_is_from_before_the_signal_fails_graded_only():
+    # The environment wrote nothing on the signal: its last terminal is the one the harness saw
+    # before it. The stop terminal is not there either (the arm was drained before it came).
+    data = evidence("environment")
+    data["grade"]["terminal_seq_before"] = 5
+    problems = failed(judge_episode("environment", data))
+    assert problems == {
+        "graded": "no terminal after the grade signal (the last before it has seq 5)"
+    }
+
+
+def test_a_grade_that_was_not_requested_leaves_graded_and_its_limit_not_reached():
+    # The environment was not running after the system's phase, so the harness sent no signal.
+    data = evidence("environment")
+    data["grade"] = {"requested": False, "terminal_seq_before": None}
+    assert failed(judge_episode("environment", data)) == {
+        "graded": "not reached: the grade was not requested",
+        "graded-within-limit": "not reached: the grade was not requested",
+    }
+
+
+def test_a_grade_that_came_after_the_grade_limit_fails_graded_within_limit_only():
+    # The terminal landed in the drain after the stop, past `grade_limit_s`: the arm holds a
+    # failure of the step `grade`, and the harness wrote `graded_within_limit` false.
+    data = evidence("environment")
+    data["arm"] = {
+        "status": "failed",
+        "failures": [{"step": "grade", "message": "no grade terminal within 120 s"}],
+        "ended_within_limit": True,
+        "graded_within_limit": False,
+    }
+    assert failed(judge_episode("environment", data)) == {
+        "graded-within-limit": "the grade did not come within the grade limit"
+    }
+
+
+def test_an_evidence_document_with_no_grade_does_not_validate():
+    from jsonschema import ValidationError
+
+    from telos_contracts import validate
+
+    data = evidence("environment")
+    del data["grade"]
+    with pytest.raises(ValidationError):
+        validate("conformance_evidence", data)
 
 
 def test_a_null_score_fails_terminal_score_and_a_null_detail_fails_terminal_detail():
@@ -351,7 +413,7 @@ def test_the_command_prints_ok_for_every_check_of_the_example_and_exits_0(capsys
     assert main(["judge", "environment", str(path)]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[:-1] == [f"ok {name}" for name in CATALOG_CHECKS + ENVIRONMENT_CHECKS]
-    assert lines[-1] == "judge environment: 17 of 17 checks passed"
+    assert lines[-1] == "judge environment: 18 of 18 checks passed"
 
 
 def test_the_command_prints_each_failure_and_exits_1(tmp_path, capsys):

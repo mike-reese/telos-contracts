@@ -89,7 +89,7 @@
   },
   "properties": {
     "contract_version": {
-      "const": "0.10.0"
+      "const": "0.11.0"
     },
     "system_name": {
       "type": "string",

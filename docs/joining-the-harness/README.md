@@ -11,7 +11,7 @@ five items the harness enforces and when, is `docs/mountable_repository.md` in t
 | Page | What it says |
 | --- | --- |
 | [The system repository](system-repo.md) | The image, the five variables, the startup script, the configuration file, the front, the ready record, the one call, the catalog, the records file, the terminal. |
-| [The test environment](test-environment.md) | The image, the three variables, the one listener, the ready record, the catalog, the records file, the measurements, the terminal. |
+| [The test environment](test-environment.md) | The image, the three variables, the one listener, the ready record, the catalog, the records file, the measurements, the terminal, the grade signal. |
 | [The telemetry](telemetry.md) | The envelope, the three reserved records, the roles, the library with its four calls, and what the harness does with each. |
 | [The conformance gate](conformance.md) | The layers of the gate, the evidence document, the two judges, `telos-contracts judge`, what each check means, and how to read a failure. |
 
@@ -45,9 +45,10 @@ five items the harness enforces and when, is `docs/mountable_repository.md` in t
    key is the arm key the harness hands in as `ARM_KEY`. The payload is the repository's own
    JSON. Three event names are reserved, `ready`, `measurement`, and `terminal`.
 5. **End with a terminal.** The last word of a container is a `terminal` record: its status,
-   whether it completed, and its score. The environment gives the score; the system gives
-   null. The harness reads `status`, `completed`, and `score` and nothing else inside any
-   payload.
+   whether it completed, and its score. The system writes it when its work is done and gives
+   null. The environment writes it on the grade signal, `SIGUSR1`, which the harness sends once
+   the system's work has ended, and gives the score. The harness reads `status`, `completed`,
+   and `score` and nothing else inside any payload.
 6. **Pass the judge.** The harness builds your image, runs one conformance episode with the
    catalog's example configuration and a stub counterpart of the other kind, and judges the
    evidence; `telos-experiment build <name> <ref>` is the command. The episode must end within

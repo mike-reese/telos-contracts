@@ -30,9 +30,12 @@ kind, `stub-environment` for a system and `stub-system` for an environment, unle
 names another. No login file is copied in. After both containers are ready and before the
 submission, three probes run by `docker exec`: the owner and the mode of
 `/etc/system/config.json` in the system container, the owner of `/home/agent` in the container
-under test, and the status of `GET /control/` from inside the namespace. The harness submits once, waits for the system's terminal as it does in an
-experiment, stops the environment first, and drains both streams. The episode must end within
-120 s; a build request may raise the bound.
+under test, and the status of `GET /control/` from inside the namespace. The harness submits
+once and waits for the system's terminal as it does in an experiment. Then it stops the system
+container, sends the environment the grade signal (`SIGUSR1`), waits for the environment's
+terminal after it, stops the environment, and drains both streams. Each phase must end within
+120 s; a build request may raise the bound, and the episode's `grade_limit_s` is its
+`time_limit_s`.
 
 The stub system's example episode makes one `GET /` on the environment before its terminal, so
 an environment under test records one request. `telos-contracts stub-checkouts <directory>`
@@ -49,8 +52,10 @@ conformance run, from the run's rows and files. Its schema is `conformance_evide
 | `contract_version` | The version of the set. |
 | `kind` | `system` or `environment`: which side is under test. |
 | `catalog` | The catalog document of the image under test. |
-| `time_limit_s` | The bound of the episode. |
-| `arm` | `status` (`completed`, `stopped`, `failed`), `failures` (a list of `{step, message}`, the harness's words), `ended_within_limit`. |
+| `time_limit_s` | The bound of the system's phase. |
+| `grade_limit_s` | The bound of the grade phase: the episode's `time_limit_s`. |
+| `arm` | `status` (`completed`, `stopped`, `failed`), `failures` (a list of `{step, message}`, the harness's words), `ended_within_limit`, `graded_within_limit`. |
+| `grade` | `requested` (the harness sent the grade signal), `terminal_seq_before` (the `seq` of the environment's last terminal before it, or null). |
 | `submit` | `status` (the HTTP status of the submission), `receipt` (the reply as JSON, or null). |
 | `records` | `system` and `environment`: the lines of each `records.jsonl` as written, a list of strings. |
 | `probes` | `config_file` (`stat -c '%U %a' /etc/system/config.json`, or null), `control_route` (the HTTP status of `GET /control/`, or null), `agent_home` (`stat -c '%U' /home/agent` in the container under test, or null when the directory does not exist). |
@@ -119,7 +124,8 @@ place; no Docker.
 | `no-control` | `GET /control/` replied 404 from inside the namespace: an isolation rule of the standard. |
 | `agent-home` | `/home/agent` exists in the environment container: the home the harness copies the login files into, with no login copied here. |
 | `records-lines`, `records-seq`, `records-id`, `measurement-declared`, `ready-once` | As for a system, over the environment's stream. |
-| `terminal-file` | The environment wrote a `terminal` after the stop. |
+| `graded` | After the grade signal the environment wrote a `terminal`: one with a `seq` greater than `grade.terminal_seq_before`. Not reached when no signal was sent. |
+| `graded-within-limit` | The arm recorded no failure of the step `grade`: the grade came within `grade_limit_s`. |
 | `terminal-valid` | The last terminal validates. |
 | `terminal-score` | Its `score` is a number. |
 | `terminal-detail` | Its `detail` is not null. |

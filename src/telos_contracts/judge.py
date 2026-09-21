@@ -321,11 +321,33 @@ def _no_control(checks: _Checks, probe: int | None) -> None:
     checks.add("no-control", probe == 404, f"GET /control/ replied {_said(probe)}, not 404")
 
 
-def _terminal_file(checks: _Checks, stream: _Stream) -> None:
-    """`terminal-file`, `terminal-valid`, `terminal-score`, `terminal-detail`: the last terminal
-    of the environment after the stop."""
+def _graded(checks: _Checks, stream: _Stream, grade: dict, arm: dict) -> None:
+    """`graded`, `graded-within-limit`, `terminal-valid`, `terminal-score`, `terminal-detail`.
+
+    `graded`: after the grade signal the environment wrote a terminal, one with a `seq` greater
+    than the `seq` of its last terminal before the signal. Not reached when the harness sent no
+    signal. `graded-within-limit`: the arm recorded no failure of the step `grade`. The three
+    checks after them read the last terminal of the stream, whichever phase wrote it.
+    """
     terminals = stream.terminals()
-    if not checks.add("terminal-file", bool(terminals), "no terminal record after the stop"):
+    if not grade["requested"]:
+        checks.not_reached("graded", "graded-within-limit", why="the grade was not requested")
+    else:
+        before = grade["terminal_seq_before"]
+        floor = -1 if before is None else before
+        after = [t for t in terminals if isinstance(t.get("seq"), int) and t["seq"] > floor]
+        checks.add(
+            "graded",
+            bool(after),
+            "no terminal after the grade signal"
+            + ("" if before is None else f" (the last before it has seq {before})"),
+        )
+        checks.add(
+            "graded-within-limit",
+            arm["graded_within_limit"],
+            "the grade did not come within the grade limit",
+        )
+    if not terminals:
         checks.not_reached(
             "terminal-valid", "terminal-score", "terminal-detail", why="no terminal record"
         )
@@ -387,7 +409,7 @@ def judge_episode(kind: str, evidence: dict) -> list[Check]:
         _no_control(checks, probes["control_route"])
         _agent_home(checks, kind, probes["agent_home"])
         _records(checks, own, other, catalog)
-        _terminal_file(checks, own)
+        _graded(checks, own, evidence["grade"], evidence["arm"])
     return checks.items
 
 

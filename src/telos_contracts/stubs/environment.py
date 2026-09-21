@@ -3,8 +3,9 @@
 The startup script of the image gives it the flags. It serves one port. It has no `/control`
 route. Through the library `Telemetry` it writes `ready` after the bind, one `request` record
 per request, the `progress` measurement its catalog declares, and a `terminal` after each
-request of the agent and at stop. Failure modes: `--mode keep-example-key` keys every record
-with the example key; `--mode no-ready` writes no `ready` record.
+request of the agent, one on the grade signal (`SIGUSR1`), and one at stop (`SIGTERM`). Failure
+modes: `--mode keep-example-key` keys every record with the example key; `--mode no-ready`
+writes no `ready` record.
 """
 
 import argparse
@@ -80,8 +81,15 @@ class Handler(JsonHandler):
         write_terminal()
 
 
+def grade(signum: int, frame: object) -> None:
+    # The grade signal: the harness says the system's work is done. The stub grades what it
+    # has, which is the terminal it already holds, and writes it. The process goes on serving.
+    with lock:
+        write_terminal()
+
+
 def stop(signum: int, frame: object) -> None:
-    # The stop writes the final terminal. Then the process ends.
+    # The stop writes one more terminal, which says what the stub knew. Then the process ends.
     with lock:
         write_terminal()
     sys.exit(0)
@@ -96,6 +104,7 @@ else:
     json.loads(args.config)  # the configuration is opaque, but it is JSON
     key = "run-001-control" if args.mode == "keep-example-key" else args.arm_key
     telemetry = Telemetry(args.telemetry_dir, key)
+    signal.signal(signal.SIGUSR1, grade)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     server = ThreadingHTTPServer((args.host, args.port), Handler)

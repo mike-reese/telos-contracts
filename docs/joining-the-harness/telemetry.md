@@ -34,8 +34,9 @@ total when one exists ("2 of 7"). The harness stores it; it does not know what t
 **A terminal** is a record with `event` `terminal` and the payload `{status, completed, score,
 detail}`: `status` one of `completed`, `stopped`, `failed`; `completed` a boolean or null;
 `score` a number or null; `detail` open JSON. A container may write `terminal` more than once;
-the last one is its final word. The environment writes one after each graded request and one
-at stop. The system writes one when its loop ends, with `score` null.
+the last one is its final word. The environment writes one on the grade signal, one after each
+graded request if it grades as it goes, and one at stop. The system writes one when its loop
+ends, with `score` null.
 
 ## The roles
 

@@ -135,9 +135,13 @@ def test_ready_is_the_first_example_record_of_each_writer_and_appears_once(write
 
 @pytest.mark.parametrize("writer", WRITERS)
 def test_the_terminal_is_the_last_example_record_of_each_writer(writer):
-    records = read_records(writer)
-    assert records[-1]["event"] == "terminal"
-    assert [r["event"] for r in records].count("terminal") == 1
+    assert read_records(writer)[-1]["event"] == "terminal"
+
+
+def test_the_system_writes_one_terminal_and_the_environment_one_per_grade_and_one_at_the_signal():
+    # The environment's example: one after the graded request, one on the grade signal.
+    assert [r["event"] for r in read_records("system")].count("terminal") == 1
+    assert [r["event"] for r in read_records("environment")].count("terminal") == 2
 
 
 def test_the_environment_terminal_carries_the_score_and_the_system_terminal_does_not():
