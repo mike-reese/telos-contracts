@@ -57,6 +57,8 @@ def valid_example(name: str) -> dict:
         return read_catalog("system")
     if name == "environment_catalog":
         return read_catalog("environment")
+    if name == "conformance_evidence":
+        return read_json("conformance.evidence.system.json")
     return [p["output"] for p in payloads("system", name)][0]
 
 
@@ -103,7 +105,7 @@ def test_example_file_validates(file_name, schema_name):
     validate(schema_name, read_json(file_name))
 
 
-def test_example_files_are_the_files_of_one_arm():
+def test_example_files_are_the_files_of_one_arm_and_its_two_evidence_documents():
     names = {str(path.relative_to(EPISODE)) for path in EPISODE.rglob("*") if path.is_file()}
     assert names == {
         "configuration.json",
@@ -111,6 +113,8 @@ def test_example_files_are_the_files_of_one_arm():
         "receipt.json",
         "telemetry/system/records.jsonl",
         "telemetry/environment/records.jsonl",
+        "conformance.evidence.system.json",
+        "conformance.evidence.environment.json",
     }
 
 
@@ -202,6 +206,7 @@ INVALID = {
     "terminal": (_put(["status"], "scored"), "enum"),
     "system_catalog": (_put(["slots", 4, "forms", 0, "params", 0, "type"], "list"), "enum"),
     "environment_catalog": (_remove(["variants"]), "required"),
+    "conformance_evidence": (_put(["kind"], "agent"), "enum"),
 }
 
 

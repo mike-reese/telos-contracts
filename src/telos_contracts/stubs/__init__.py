@@ -1,4 +1,8 @@
-"""Two stubs for the conformance test. Each runs with `python -m`. Neither calls a model."""
+"""Two stubs, the counterparts of the conformance episode. Each runs with `python -m`.
+
+Neither calls a model. `write_stub_checkouts` in `judge.py` writes a repository for each from
+`Dockerfile.checkout` and `start-checkout.sh` here.
+"""
 
 from __future__ import annotations
 

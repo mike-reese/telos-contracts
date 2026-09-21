@@ -1,41 +1,44 @@
-"""The `telos-contracts` command: `conform` and `build-stubs`."""
+"""The `telos-contracts` command: `judge` and `stub-checkouts`."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
+from pathlib import Path
 
-from telos_contracts import conform
+from jsonschema import ValidationError
+
+from telos_contracts import judge, validate
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="telos-contracts")
     commands = parser.add_subparsers(dest="command", required=True)
-    run = commands.add_parser(
-        "conform", help="test that a system or environment image is mountable"
+    judging = commands.add_parser(
+        "judge", help="judge the evidence of one conformance episode for a system or environment"
     )
-    run.add_argument("kind", choices=["system", "environment"])
-    run.add_argument("--image", required=True, help="the image to launch")
-    run.add_argument(
-        "--environment-image",
-        help="for `system`: the environment image to run in its namespace (default: the stub)",
+    judging.add_argument("kind", choices=list(judge.KINDS))
+    judging.add_argument(
+        "evidence", type=Path, help="a conformance_evidence document the harness wrote"
     )
-    run.add_argument(
-        "--timeout", type=float, default=60.0, help="seconds to wait for the system's terminal"
-    )
-    build = commands.add_parser("build-stubs", help="build the two stub images")
-    build.add_argument("--mode", default="ok", help="a failure mode of the stubs, for tests")
-    build.add_argument("--tag-suffix", default="", help="appended to each image tag")
+    stubs = commands.add_parser("stub-checkouts", help="write the two stub repositories")
+    stubs.add_argument("directory", type=Path, help="where stub-system/ and stub-environment/ go")
     args = parser.parse_args(argv)
-    if args.command == "build-stubs":
-        for kind, tag in conform.build_stubs(args.mode, args.tag_suffix).items():
-            print(f"{kind}: {tag}")
+    if args.command == "stub-checkouts":
+        for name, path in judge.write_stub_checkouts(args.directory).items():
+            print(f"{name}: {path}")
         return 0
-    if args.kind == "system":
-        checks = conform.conform_system(args.image, args.timeout, args.environment_image)
-    else:
-        checks = conform.conform_environment(args.image)
-    return conform.report(args.kind, checks)
+    try:
+        evidence = json.loads(args.evidence.read_text(encoding="utf-8"))
+        validate("conformance_evidence", evidence)
+    except (OSError, json.JSONDecodeError, ValidationError) as error:
+        message = error.message if isinstance(error, ValidationError) else str(error)
+        print(f"judge {args.kind}: the evidence does not validate: {message}", file=sys.stderr)
+        return 2
+    checks = judge.judge_catalog(args.kind, evidence["catalog"])
+    checks += judge.judge_episode(args.kind, evidence)
+    return judge.report(args.kind, checks)
 
 
 if __name__ == "__main__":

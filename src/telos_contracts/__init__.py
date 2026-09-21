@@ -24,7 +24,7 @@ __all__ = [
     "validate_catalog",
 ]
 
-CONTRACT_VERSION = "0.8.0"
+CONTRACT_VERSION = "0.9.0"
 
 SCHEMA_NAMES = (
     "submission",
@@ -37,6 +37,7 @@ SCHEMA_NAMES = (
     "terminal",
     "system_catalog",
     "environment_catalog",
+    "conformance_evidence",
 )
 
 # The Python type of each param type. A bool is not an integer here.

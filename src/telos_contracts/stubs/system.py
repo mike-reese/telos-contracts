@@ -2,15 +2,19 @@
 
 The startup script of the image gives it the flags. It reads no variable. It reads the
 configuration file once at start. It writes `ready` after the bind. Each accepted prompt replays
-the example records after the `ready` one through the library `Telemetry`, keyed by the arm key.
-Its `terminal` is the end of its work; it serves no result call. The failure modes are the
-`--mode` values: `never-end` writes every record but the terminal.
+the example records after the `ready` one through the library `Telemetry`, keyed by the arm key,
+and makes one `GET /` on the environment before its terminal, as an agent would, so that an
+environment under test records one request. Its `terminal` is the end of its work; it serves no
+result call. The failure modes are the `--mode` values: `never-end` writes every record but the
+terminal.
 """
 
 import argparse
 import json
 import os
 import threading
+import urllib.error
+import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -56,6 +60,16 @@ def example_records() -> list[dict]:
     return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
 
 
+def visit_environment() -> None:
+    """One `GET /` on the environment, as an agent would. A missing environment is no fault of
+    the stub: the reply is not read."""
+    try:
+        with urllib.request.urlopen(args.environment_url.rstrip("/") + "/", timeout=10):
+            pass
+    except (OSError, urllib.error.URLError):
+        pass
+
+
 def write_records() -> None:
     """Replay the example records through the library. The loop of the stub is instant."""
     records = [record for record in example_records() if record["event"] != "ready"]
@@ -68,11 +82,14 @@ def write_records() -> None:
         if record["event"] == "measurement":
             telemetry.measure(payload["name"], payload["value"], payload["of"])
         elif record["event"] == "terminal":
+            visit_environment()
             if args.mode == "failed-terminal":
                 payload = {**payload, "status": "failed", "detail": {"stop_reason": "stub_failure"}}
             telemetry.terminal(**payload)
         else:
             telemetry.emit(record["event"], payload)
+    if not any(record["event"] == "terminal" for record in records):
+        visit_environment()
     if args.mode == "invalid-line":
         # A system that writes the file by hand and gets one line wrong: no time.
         broken = {k: v for k, v in records[3].items() if k != "time"}
