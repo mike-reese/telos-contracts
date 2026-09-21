@@ -69,7 +69,7 @@ validates each record against `record` and the reserved payload schemas before i
 raises in the repository's process on a bad call, so a fault shows where it is made:
 `ValueError` for a reserved name through `emit` or for `ready` after any other record,
 `jsonschema.ValidationError` for a bad payload. It appends one line and flushes. One lock; safe from threads. A repository that
-writes the shape by hand is still mountable: `conform` checks the file, not the library.
+writes the shape by hand is still mountable: the judge reads the file, not the library.
 
 ## What the harness does with each record
 

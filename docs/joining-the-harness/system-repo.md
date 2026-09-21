@@ -7,12 +7,16 @@ each item.
 
 ## The image
 
-One Docker image. It carries the label `org.telos.commit` with the commit it is built at; the
-harness refuses an image whose label differs from the `system.commit` of the manifest. It
-declares no Docker probe: readiness is the `ready` record, below. It holds no credential and
-no git remote. The harness copies one file into the container
-before start, `/home/telos/.codex/auth.json`, the login of the agent on this computer; the
-image has that directory.
+The harness builds it. The repository holds one `Dockerfile` at the root of its tree; it builds
+with no build argument and installs the contracts from the named build context `contracts`
+(`COPY --from=contracts . /tmp/contracts` and `pip install /tmp/contracts`), which the harness
+fills with the contracts package at the version it runs. The harness tags the image
+`<name>:<commit>`; the image carries no label and no build script. It declares no Docker
+probe: readiness is the `ready` record, below. It holds no credential and no git remote. In an
+experiment the harness copies one file into the container before start,
+`/home/telos/.codex/auth.json`, the login of the agent on this computer; the image has that
+directory. In the conformance episode no file is copied in, so the example configuration must
+run with no credential.
 
 ## The five variables
 
@@ -77,10 +81,10 @@ catalog), and one `terminal` when its loop ends, with `score` null and a `detail
 stop reason. See [the telemetry](telemetry.md). The workspace `/workspace` is for the agent:
 one subdirectory per unit of work; the process writes nothing else there.
 
-## The conformance command
+## The gate
 
-```
-telos-contracts conform system --image <image> [--environment-image <image>] [--timeout <s>]
-```
-
-It exits 0 when the image is mountable. See [the conformance test](conformance.md).
+The harness builds the image, runs one conformance episode with the catalog's example
+configuration (`null_form` in every slot) and the stub environment in its namespace, and judges
+the evidence: `telos-experiment build <name> <ref>` prints `passed`. The episode must end
+within 120 s with no model call. `telos-contracts judge system <evidence.json>` is the same
+judge from the terminal. See [the conformance gate](conformance.md).

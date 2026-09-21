@@ -2,21 +2,35 @@
 
 The harness mounts two images for each arm of an experiment: one **system repository** (the
 system under test) and one **test environment** (the source of the score). It knows nothing
-about either. It knows the contracts of this package, and it mounts any image that passes
-`telos-contracts conform`. This page says what an image must do. The four pages below say how.
+about either. It knows the contracts of this package, it builds each image itself from the
+repository's `Dockerfile`, and it mounts any version that passed the judge. This page says what
+an image must do. The four pages below say how. The standard of a mountable repository, the
+five items the harness enforces and when, is `docs/mountable_repository.md` in the harness,
+`telos-experiment-harness`.
 
 | Page | What it says |
 | --- | --- |
-| [The system repository](system-repo.md) | The image, the five variables, the startup script, the configuration file, the front, the ready record, the two calls, the catalog, the records file, the terminal. |
+| [The system repository](system-repo.md) | The image, the five variables, the startup script, the configuration file, the front, the ready record, the one call, the catalog, the records file, the terminal. |
 | [The test environment](test-environment.md) | The image, the three variables, the one listener, the ready record, the catalog, the records file, the measurements, the terminal. |
 | [The telemetry](telemetry.md) | The envelope, the three reserved records, the roles, the library with its four calls, and what the harness does with each. |
-| [The conformance test](conformance.md) | How to build and run `conform`, what each check means, and how to read a failure. |
+| [The conformance gate](conformance.md) | The layers of the gate, the evidence document, the two judges, `telos-contracts judge`, what each check means, and how to read a failure. |
 
 ## What every image must do
 
-1. **Be an image.** The harness runs `docker create` or `docker run` with the variables of the
-   contract and one or two mounts. A startup script in the image reads the variables once and
-   starts the process with flags. The process reads no variable.
+1. **Be buildable by the harness.** The repository is a git repository on the harness's
+   computer, and a version is one commit of it. The file `Dockerfile` is at the root of the
+   tree. It builds with `docker build` and no build argument, and it installs the contracts
+   from the named build context `contracts`, which the harness fills with this package at the
+   version the harness runs:
+
+   ```dockerfile
+   COPY --from=contracts . /tmp/contracts
+   RUN pip install /tmp/contracts
+   ```
+
+   No `file://` source, no wheel copied in, no build script, no `ARG`, no `LABEL`. The harness
+   tags the image `<name>:<commit>` and reads no label. A repository never builds its own image.
+   These are items 1, 2, and 4 of the standard, `docs/mountable_repository.md` in the harness.
 2. **Print its catalog.** `docker run --rm <image> catalog` prints one JSON document and exits
    0. It starts no server and calls no model. The catalog declares what exists: the forms or
    the variants, and the measurements the image writes, each with a role.
@@ -33,9 +47,11 @@ about either. It knows the contracts of this package, and it mounts any image th
    whether it completed, and its score. The environment gives the score; the system gives
    null. The harness reads `status`, `completed`, and `score` and nothing else inside any
    payload.
-6. **Pass `conform`.** `telos-contracts conform system --image <image>` or
-   `telos-contracts conform environment --image <image>` exits 0. That is the whole test of
-   mountability. A failing image is not mounted.
+6. **Pass the judge.** The harness builds your image, runs one conformance episode with the
+   catalog's example configuration and a stub counterpart of the other kind, and judges the
+   evidence; `telos-experiment build <name> <ref>` is the command. The episode must end within
+   120 s and must need no credential and no model: the example configuration runs on its own.
+   A version that did not pass is not offered by the launch page and is refused by the runner.
 
 The burden of a repository is to name its measurements and call four functions of the client
 library, `Telemetry`: `ready`, `emit`, `measure`, `terminal`. It designs no table and no schema. The
@@ -45,5 +61,8 @@ harness stores every record and draws every measurement by its role.
 
 The schemas in `schemas/` are the one source of truth; `CONTRACTS.md` at the root of this
 package summarizes them and lists the checks. The harness is `telos-experiment-harness`; its
-README links here. The design is briefs B16 and B17 of the program, `briefs/B16-measurement-flow.md` and
-`briefs/B17-readiness-record.md`, and the drawn page `measurement-flow.html` next to this file.
+README links here, and its `docs/mountable_repository.md` is the standard of a mountable
+repository. The design is briefs B16, B17, B20, and B20.1 of the program,
+`briefs/B16-measurement-flow.md`, `briefs/B17-readiness-record.md`, `briefs/B20-registry.md`,
+and `briefs/B20.1-contracts-buildable.md`, and the drawn page `measurement-flow.html` next to
+this file.

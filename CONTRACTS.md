@@ -1,4 +1,4 @@
-# Telos contracts — version 0.8.0
+# Telos contracts — version 0.9.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -7,10 +7,12 @@ catalog of each kind. Python: `load_schema(name)`, `validate(name, data)`, `vali
 client library `Telemetry` in the package `telos_contracts`.
 
 This page says what the contract is under briefs B16 (`telos-program/briefs/B16-measurement-flow.md`),
-B17 (`briefs/B17-readiness-record.md`), and B19 (`briefs/B19-event-wait.md`). Every record a
-container writes has one envelope. The harness stores the payload as is and acts on three reserved
-records: the ready record, the measurement, and the terminal. The system's terminal is the end of
-its work. This is the tag `v0.8.0`.
+B17 (`briefs/B17-readiness-record.md`), B19 (`briefs/B19-event-wait.md`), and B20.1
+(`briefs/B20.1-contracts-buildable.md`). Every record a container writes has one envelope. The
+harness stores the payload as is and acts on three reserved records: the ready record, the
+measurement, and the terminal. The system's terminal is the end of its work. The harness builds
+each image and is the one driver of the conformance episode; this package is the judge. This is
+the tag `v0.9.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
@@ -24,6 +26,7 @@ its work. This is the tag `v0.8.0`.
 | `terminal` | container → harness | The payload of a record whose event is `terminal`: the final word of the container. |
 | `system_catalog` | system → harness | The output of `<image> catalog` of a system. The slots, the forms, the params, the controls, the measurements. |
 | `environment_catalog` | environment → harness | The output of `<image> catalog` of an environment. The variants, the difficulty params, the measurements. |
+| `conformance_evidence` | harness → judge | What one conformance episode produced: the catalog, the arm's ending, the submission and its receipt, every record line of both containers, the two probes. `judge_episode` reads only this. |
 
 Telos never receives a count of attempts, a budget, or a rule about attempts. Attempts are the
 environment's own telemetry, in its records only. `limits` holds `confidence_threshold`,
@@ -75,7 +78,7 @@ Both catalogs have `measurements`: a list, possibly empty, of `{name, descriptio
 | `cost` | A resource spent, for example tokens. | A table of value by `seq`. |
 
 Every `name` in a measurement record must be declared in the catalog of the image that wrote it;
-`conform` checks this. Adding a role is a contracts change. Adding a name is a change in one
+the judge checks this (`measurement-declared`). Adding a role is a contracts change. Adding a name is a change in one
 repository only.
 
 ## The client library
@@ -94,7 +97,7 @@ It holds the sequence, stamps the time, validates each record against `record` a
 payload schemas before it writes, and raises in the repository's process on a bad call, so a fault
 shows where it is made: `ValueError` for a reserved name through `emit` or for `ready` after any
 other record, `jsonschema.ValidationError` for a bad payload. It appends one line and flushes. One lock; safe
-from threads. A repository that writes the shape by hand is still mountable: `conform` checks the
+from threads. A repository that writes the shape by hand is still mountable: the judge reads the
 file, not the library.
 
 ## Entry points
@@ -115,8 +118,9 @@ Telos as an unprivileged user with the file, the key, and the directories as fla
 file once, at start. The front listens on `localhost:8090` inside the container. Once the front is
 bound, and before it serves its first request, Telos writes `ready` as the first record of its
 stream; the harness waits for that record. The image declares no probe. `docker run <image> catalog`
-prints the catalog. The harness copies the host's `~/.codex` into the container before start; the
-image holds no credential and no git remote.
+prints the catalog. In an experiment the harness copies the host's `~/.codex` into the container
+before start; in the conformance episode it copies nothing. The image holds no credential and no
+git remote.
 
 - Telos writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`: `ready`
   first, then its own events, its measurements, and one `terminal` when its loop ends.
@@ -158,79 +162,93 @@ The catalog command is a convention, like the variables.
   measurement that is not in the catalog does not exist for the harness. Nothing else declares one.
 - The catalog marks the standard form of each slot. The first value of each control, and the
   first variant, is the standard. The launch form preselects the standard.
-- The form named `null_form` in each slot makes no model call. The conformance test uses it in
-  every slot, so the test costs nothing.
+- The form named `null_form` in each slot makes no model call. The conformance episode runs it in
+  every slot, so the gate costs nothing and needs no model.
 - `validate_catalog(data)` checks the schema and the rules the schema cannot say: exactly one form
   in each slot is standard; each slot has a form named `null_form`; no two forms in one slot, no
   two slots, no two variants, no two measurements, and no two params of one form have the same
   name; the example of each param has the declared type.
 
-## The conformance test
+## The image and the conformance gate
 
-`telos-contracts conform` is the test that an image can be mounted by the harness. It runs from
-the package, calls no model, and needs no credential.
+The harness builds every image. A repository is a git repository on the harness's computer; a
+version is one commit; the recipe is one `Dockerfile` at the root of the tree, built with no build
+argument. The one input the harness adds to the tree is this package, as the named build context
+`contracts`, at the version the harness runs: `COPY --from=contracts . /tmp/contracts` and
+`pip install /tmp/contracts`. `telos_contracts.judge.build_context()` makes that directory,
+installable with `pip`. The harness tags the image `<name>:<commit>` and reads no label. The
+standard of a mountable repository, five items and when each is enforced, is
+`docs/mountable_repository.md` in the harness.
 
-- `telos-contracts conform system --image <image> [--timeout <s>]`
-- `telos-contracts conform environment --image <image>`
+The gate has three layers, all at the harness's build of a version: *buildable* (the build itself
+enforces it), *the catalog* (`judge_catalog(kind, document)`), and *the mount* (`judge_episode(kind,
+evidence)`). The harness runs one **conformance episode** with the code that runs an arm of an
+experiment: the image under test, the catalog's example configuration (`null_form` in every slot,
+the first value of each control), and a counterpart of the other kind in its namespace, the
+contracts' stub unless the build names another; no login file; two probes by `docker exec` after
+both containers are ready and before the submission (the owner and mode of `/etc/telos/config.json`;
+the status of `GET /control/`); one submission; the wait for the system's terminal. The episode
+must end within 120 s (a build request may raise the bound), so the example configuration must run
+on its own: no credential, no model call, no network the image does not carry. The harness writes
+the evidence as one `conformance_evidence` document and hands it to the judge. The version row
+keeps the checks with the run they came from.
 
-`conform` launches the image with the variables of its contract, as the harness does, runs the
-checks, and removes the container. The exit code is 0 when each check passes. Otherwise it is 1,
-with one line for each check that failed. A system or an environment that fails the test is not
-mountable. The package holds two stubs, `telos_contracts.stubs.system` and
-`telos_contracts.stubs.environment`, each written through the library. `telos-contracts
-build-stubs` builds them as the images `telos-contracts-stub-system:<version>` and
-`telos-contracts-stub-environment:<version>`, and the test of the package runs `conform` against
-them. That is the self-test of the conformance test. `conform system` runs the system in a
-network of its own with the environment stub in its namespace, as one arm. `conform environment`
-reaches the environment from a probe container in its namespace (`python:3.12-slim`), so an
-environment image needs no HTTP client.
+The two judges are pure functions in `telos_contracts.judge`, with no process and no Docker. Each
+returns every check as `(name, passed, detail)`; a check whose input is absent is failed with the
+detail `not reached: <why>`, so every list has every name. `telos-contracts judge <kind>
+<evidence.json>` is the same judge from the terminal: exit 0 when all passed, 1 otherwise, 2 when
+the file does not validate. The package holds two stubs, `telos_contracts.stubs.system` and
+`telos_contracts.stubs.environment`, each written through the library; `telos-contracts
+stub-checkouts <directory>` writes the repositories `stub-system` and `stub-environment`, each one
+commit with a `Dockerfile` at the root that meets the standard, and the harness builds them like any
+repository. The stub system makes one `GET /` on the environment before its terminal.
+`examples/episode-001/` holds a passing evidence document of each kind; the tests of this package
+run the judges over them with no Docker.
 
 ### Requirements for a mountable system
 
-Each item names the `conform system` check that tests it.
+Each item names the check that tests it.
 
-1. `docker run <image> catalog` exits 0 (`catalog-command`) and prints one JSON document
-   (`catalog-json`).
-2. The document validates as a `system_catalog` under `validate_catalog` (`catalog-valid`).
-3. The image starts with the five variables, and the first record of `records.jsonl` in the
-   mounted telemetry directory is `ready` within 30 s of start (`system-ready`).
-4. `/etc/telos/config.json` exists, owned by root, read-only (`config-file`).
-5. `POST /interface/submissions` at `localhost:8090`, by `docker exec` with `curl`, with a
-   `submission` whose `key` is `ARM_KEY` and the example configuration (`null_form` in every
-   slot, the standard controls) in `TELOS_CONFIG`, replies 201 (`submit-call`).
-6. The reply is a `submission_receipt` (`receipt-valid`) for the submitted key (`receipt-id`).
-7. A `terminal` record from the system appears in `records.jsonl` before the timeout
-   (`terminal`), and the container is still running when it does (`alive`). `conform` waits on
-   the record file as the harness does; it makes no call after the submission.
-8. `records.jsonl` exists in the telemetry directory after the terminal (`records-file`); every line
-   validates as a `record`, with the reserved payloads (`records-lines`); the `seq` values are
-   0, 1, 2, ... in order (`records-seq`); every `key` is the submitted key (`records-id`); every
-   `measurement` name is in the catalog (`measurement-declared`); `ready` appears once
-   (`ready-once`); the last `terminal` exists and its status is not `failed` (`terminal-status`).
-9. A second submission replies 201 with a valid receipt (`second-submit-call`,
-   `second-submit-receipt`).
-
-The check `environment-stub-ready` is the stub of the test itself, not a requirement.
+0. The repository is a git repository on the harness's computer with a `Dockerfile` at the root
+   of its tree that builds with no build argument and installs the contracts from the context
+   `contracts`. The build itself enforces this; there is no check name.
+1. `<image> catalog` prints one JSON object (`catalog-json`) that validates as a `system_catalog`
+   under `validate_catalog` (`catalog-valid`) and is of the system kind (`catalog-kind`).
+2. Started with the five variables, the first record of `records.jsonl` in the mounted telemetry
+   directory is `ready` (`system-ready`). The counterpart's is too (`environment-ready`).
+3. `/etc/telos/config.json` is owned by root and read-only: mode 444, 440, or 400 (`config-file`).
+4. `POST /interface/submissions` at `localhost:8090`, with a `submission` whose `key` is `ARM_KEY`
+   and the example configuration in `TELOS_CONFIG`, replies 201 (`submit-call`) with a
+   `submission_receipt` (`receipt-valid`) for the key of the records (`receipt-id`).
+5. A `terminal` record from the system appears in its stream (`terminal`); the container did not
+   exit before it (`alive`); the arm ended within the time limit, 120 s by default
+   (`within-limit`).
+6. Every line of the stream validates as a `record`, with the reserved payloads (`records-lines`);
+   the `seq` values are 0, 1, 2, ... in order (`records-seq`); every `key` is the one key, the key
+   of the counterpart's records (`records-id`); every `measurement` name is in the catalog
+   (`measurement-declared`); `ready` appears once (`ready-once`); the status of the last `terminal`
+   is not `failed` (`terminal-status`).
 
 ### Requirements for a mountable environment
 
-Each item names the `conform environment` check that tests it.
+Each item names the check that tests it.
 
-1. `docker run <image> catalog` exits 0 (`catalog-command`) and prints one JSON document
-   (`catalog-json`).
-2. The document validates as an `environment_catalog` under `validate_catalog` (`catalog-valid`).
-3. The image starts with the three variables, `ENV_CONFIG` as the first variant, seed 1, and
-   the difficulty examples, and the first record of `records.jsonl` in the mounted telemetry
-   directory is `ready` within 30 s of start (`environment-ready`).
-4. `GET /` on port `8000` replies 200 (`environment-url`). `GET /control/` replies 404
-   (`no-control`).
-5. After those requests, `records.jsonl` exists in the telemetry directory (`records-file`) and
-   holds `ready` and at least one record per request, each valid as a `record`
-   (`records-lines`), `seq` in order (`records-seq`), each with the arm key (`records-id`),
-   every measurement declared (`measurement-declared`).
-6. After `docker stop`, `ready` appears once in the stream (`ready-once`); the last `terminal`
-   exists (`terminal-file`), validates (`terminal-valid`), has a numeric `score`
-   (`terminal-score`), and its `detail` is not null (`terminal-detail`).
+0. As item 0 of a system: a git repository, a `Dockerfile` at the root, no build argument, the
+   contracts from the context `contracts`.
+1. `<image> catalog` prints one JSON object (`catalog-json`) that validates as an
+   `environment_catalog` under `validate_catalog` (`catalog-valid`) and is of the environment kind
+   (`catalog-kind`).
+2. Started with the three variables, `ENV_CONFIG` as the first variant, seed 1, and the difficulty
+   examples, the first record of `records.jsonl` in the mounted telemetry directory is `ready`
+   (`environment-ready`). The counterpart's is too (`system-ready`).
+3. The stream holds at least one record of a request for `GET /`, a record whose payload holds
+   `"method": "GET"` and `"path": "/"`; the stub system makes that request (`environment-url`).
+   `GET /control/` replies 404 from inside the namespace (`no-control`).
+4. Every line validates as a `record` (`records-lines`); `seq` in order (`records-seq`); one key,
+   the key of the counterpart's records (`records-id`); every measurement declared
+   (`measurement-declared`); `ready` once (`ready-once`).
+5. After the stop, the last `terminal` exists (`terminal-file`), validates (`terminal-valid`), has
+   a numeric `score` (`terminal-score`), and its `detail` is not null (`terminal-detail`).
 
 ## Version rule
 
@@ -238,6 +256,26 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. The two reserved payloads carry none; their envelope does. A
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
+
+## Changes to 0.9.0 (B20.1)
+
+One new schema, `conformance_evidence`; no existing message changes. The contracts stop driving
+Docker: `conform.py` is `judge.py`, with two pure judges, `judge_catalog` over a catalog document and
+`judge_episode` over the evidence document the harness writes from a conformance episode it runs
+with its arm code. The command `conform` leaves; `telos-contracts judge <kind> <evidence.json>`
+is the judge from the terminal, exit 2 when the file does not validate. Every check is reported
+every time; an absent input is `not reached`. The checks `catalog-command`, `records-file`,
+`environment-stub-ready`, `second-submit-call`, and `second-submit-receipt` leave: the harness
+never submits twice, and the build reads the catalog. `catalog-kind`, `within-limit`, and
+`alive` from the arm's failures are new; `environment-url` reads the environment's records for a
+`GET /` the stub system now makes; `no-control` and `config-file` read the two probes. The command
+`build-stubs` and the two stub Dockerfiles leave; `telos-contracts stub-checkouts <directory>`
+writes `stub-system` and `stub-environment`, each a git repository with one commit of a fixed
+author and date, a `Dockerfile` at the root from the context `contracts`, no `ARG`, no `LABEL`.
+`build_context()` writes a `pyproject.toml`, so `pip install <directory>` installs the package:
+the harness's named build context. Item 0 of each requirements list is the build item; the
+episode's bound is 120 s. Two passing example evidence documents in `examples/episode-001/`.
+`hatchling` and `pip` join the dev group for the install test.
 
 ## Changes to 0.8.0 (B19 step 1)
 
@@ -331,11 +369,11 @@ trace call is a reader of that file. No schema field changed. Only the version n
    the shape of the system's by construction (0.4.0, 0.6.0).
 9. `validate_catalog` also rejects two slots, two variants, two measurements, or two params of one
    name. A duplicate name would make the launch form or the observer ambiguous (0.4.0, 0.6.0).
-10. The environment contract has three variables and the system contract five. `conform` passes
-    each set as the contract says (0.5.0).
-11. `conform system` checks the terminal status and the key. A system whose null-form run ends
+10. The environment contract has three variables and the system contract five. The driver of the
+    episode passes each set as the contract says (0.5.0).
+11. The system judgement checks the terminal status and the key. A system whose null-form run ends
     with a `failed` terminal is not mountable (0.4.0, 0.6.0).
-12. `conform environment` reads the terminal from the file after the stop. There is no outcome
+12. The environment judgement reads the terminal from the file after the stop. There is no outcome
     call (0.5.0).
 13. `--image` of `conform` is one image name. The old `--command` form is gone with the process
     contract (0.5.0).
@@ -375,10 +413,27 @@ trace call is a reader of that file. No schema field changed. Only the version n
     record that is not `ready` fails the check without waiting for the timeout. The
     `ready-once` check counts at the end of the stream, after the terminal for a system and
     after the stop for an environment (0.7.0, 0.8.0).
-28. The stub check of `conform system` is `environment-stub-ready`, not a requirement of the
-    image under test (0.7.0).
+28. Until 0.8.0 the stub's readiness was its own check, `environment-stub-ready`, not a requirement
+    of the image under test; since 0.9.0 the counterpart's `ready` is judged under the same name as
+    the kind's own, `environment-ready` or `system-ready` (0.7.0, 0.9.0).
 29. The stub modes are `no-ready` (both stubs) and `ready-twice` (the system stub, which writes
     the second record by hand, as a system that writes the shape by hand would) (0.7.0).
-30. `conform` reads the record file with the same tolerance the harness has while a container
+30. `conform` read the record file with the same tolerance the harness has while a container
     writes: an incomplete last line is not a record yet, and a line that does not parse is
-    skipped in the wait and reported by `records-lines` at the end (0.8.0).
+    skipped in the wait and reported by `records-lines` at the end (0.8.0). Since 0.9.0 the harness
+    reads; the judge takes the lines as written and reports a bad line the same way.
+31. The judge reports every check every time. A check whose input is absent is failed with
+    `not reached: <why>`, never left out, so a reader sees the whole list and a version row holds
+    the same names for every build (0.9.0).
+32. The evidence document holds no `key` field. `records-id` checks that the records of the kind
+    under test hold one key and that it is the key of the counterpart's records, since the harness
+    handed both the same `ARM_KEY`; `receipt-id` checks the receipt against that key (0.9.0).
+33. `environment-url` reads the environment's own records for a request record whose payload holds
+    `method` `GET` and `path` `/`. That fixes two payload field names of a request record; an
+    environment that records requests under other names does not pass (0.9.0).
+34. The stub commit has a fixed author, `Telos contracts <contracts@telos.invalid>`, and a fixed
+    date, so its hash is the same on every machine and the harness registers one version of each
+    stub everywhere (0.9.0).
+35. `telos-contracts judge <kind>` takes the kind from the argument and does not compare it with
+    the document's `kind` field: the harness judges the counterpart of an episode with the other
+    kind over the same evidence (0.9.0).

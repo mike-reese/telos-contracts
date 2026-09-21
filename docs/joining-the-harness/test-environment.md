@@ -8,9 +8,13 @@ mountable environment" names the check of each item.
 
 ## The image
 
-One Docker image. It declares no Docker probe and serves no probe route: readiness is the
-`ready` record, below. It needs no HTTP client of its own: the conformance test reaches it
-from a probe container.
+The harness builds it. The repository holds one `Dockerfile` at the root of its tree; it builds
+with no build argument and installs the contracts from the named build context `contracts`
+(`COPY --from=contracts . /tmp/contracts` and `pip install /tmp/contracts`), which the harness
+fills with the contracts package at the version it runs. The harness tags the image
+`<name>:<commit>`; the image carries no label and no build script. It declares no Docker probe
+and serves no probe route: readiness is the `ready` record, below. It needs no HTTP client of
+its own: in the conformance episode the stub system calls it, as an agent would.
 
 ## The three variables
 
@@ -63,10 +67,11 @@ The process writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by
 
 See [the telemetry](telemetry.md).
 
-## The conformance command
+## The gate
 
-```
-telos-contracts conform environment --image <image>
-```
-
-It exits 0 when the image is mountable. See [the conformance test](conformance.md).
+The harness builds the image, runs one conformance episode with the stub system in the same
+namespace (`ENV_CONFIG` as the first variant, seed 1, and the difficulty examples), and judges
+the evidence: `telos-experiment build <name> <ref>` prints `passed`. The stub system makes one
+`GET /`; the environment must record it. The episode must end within 120 s.
+`telos-contracts judge environment <evidence.json>` is the same judge from the terminal. See
+[the conformance gate](conformance.md).
