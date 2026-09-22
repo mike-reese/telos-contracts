@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:conformance_evidence",
   "title": "Conformance evidence",
-  "description": "The harness to the judge. One document that holds what one conformance episode produced: the catalog of the image under test, the arm's ending, the grade request, the submission and its receipt, every record line each container wrote, and the three probes. `judge_episode` reads only this document. The harness writes it as `conformance.evidence.json` in the artifact root of the conformance run. A person can write one by hand from any container run.",
+  "description": "The harness to the judge. One document that holds what one conformance episode produced: the catalog of the image under test, the arm's ending, the grade request, the submission and its receipt, every record line each container wrote, and the four probes. `judge_episode` reads only this document. The harness writes it as `conformance.evidence.json` in the artifact root of the conformance run. A person can write one by hand from any container run.",
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.11.0"
+      "const": "0.12.0"
     },
     "kind": {
       "enum": [
@@ -150,7 +150,7 @@
     },
     "probes": {
       "type": "object",
-      "description": "The three probes the harness runs by `docker exec` after both containers are ready and before the submission.",
+      "description": "The four probes the harness runs by `docker exec` after both containers are ready and before the submission.",
       "properties": {
         "config_file": {
           "type": [
@@ -172,12 +172,20 @@
             "null"
           ],
           "description": "The owner of `/home/agent` in the container of the kind under test, as `stat -c '%U'` prints it: for example `agent`. Null when the command failed, which means the directory does not exist."
+        },
+        "workspace_mount": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The options of the mount at `/workspace` in the environment container, as `awk '$2==\"/workspace\"{print $4}' /proc/mounts` prints them: for example `ro,relatime`. Null when the probe did not run or printed nothing."
         }
       },
       "required": [
         "config_file",
         "control_route",
-        "agent_home"
+        "agent_home",
+        "workspace_mount"
       ],
       "additionalProperties": false
     }

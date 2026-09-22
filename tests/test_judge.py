@@ -40,6 +40,7 @@ ENVIRONMENT_CHECKS = [
     "system-ready",
     "environment-url",
     "no-control",
+    "workspace-read-only",
     "agent-home",
     "records-lines",
     "records-seq",
@@ -276,6 +277,40 @@ def test_an_open_control_route_fails_no_control_only():
     }
 
 
+def test_a_read_only_workspace_mount_passes_workspace_read_only():
+    data = evidence("environment")
+    data["probes"]["workspace_mount"] = "ro,relatime"
+    assert failed(judge_episode("environment", data)) == {}
+
+
+def test_a_writable_workspace_mount_fails_workspace_read_only_only():
+    data = evidence("environment")
+    data["probes"]["workspace_mount"] = "rw,relatime"
+    assert failed(judge_episode("environment", data)) == {
+        "workspace-read-only": "the mount at /workspace in the environment container is not "
+        "read-only: rw,relatime"
+    }
+
+
+def test_a_workspace_mount_probe_that_did_not_run_is_not_reached():
+    data = evidence("environment")
+    data["probes"]["workspace_mount"] = None
+    assert failed(judge_episode("environment", data)) == {
+        "workspace-read-only": "not reached: the probe did not run"
+    }
+
+
+def test_an_evidence_document_with_no_workspace_mount_probe_does_not_validate():
+    from jsonschema import ValidationError
+
+    from telos_contracts import validate
+
+    data = evidence("environment")
+    del data["probes"]["workspace_mount"]
+    with pytest.raises(ValidationError):
+        validate("conformance_evidence", data)
+
+
 def test_an_environment_that_recorded_no_get_of_the_root_fails_environment_url():
     data = evidence("environment")
     data["records"]["environment"] = [
@@ -413,7 +448,7 @@ def test_the_command_prints_ok_for_every_check_of_the_example_and_exits_0(capsys
     assert main(["judge", "environment", str(path)]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[:-1] == [f"ok {name}" for name in CATALOG_CHECKS + ENVIRONMENT_CHECKS]
-    assert lines[-1] == "judge environment: 18 of 18 checks passed"
+    assert lines[-1] == "judge environment: 19 of 19 checks passed"
 
 
 def test_the_command_prints_each_failure_and_exits_1(tmp_path, capsys):

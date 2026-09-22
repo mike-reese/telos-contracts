@@ -102,6 +102,21 @@ The harness sends the signal to the container's process (`docker kill --signal=U
 startup script must `exec` the process as PID 1, as the stub's does. The harness never calls
 the environment: no route, no file, no second port carries the signal.
 
+## The workspace
+
+The harness mounts the system's workspace at `/workspace`, read-only, from the start of the
+arm. The system writes into it during its work. When the grade signal arrives, the system is
+stopped and the tree is final. An environment that grades code reads it there. An environment
+whose tests must write copies the tree into a directory of its own container first. An
+environment that does not grade code ignores the mount. The files are the system's user's; the
+environment reads them as its own user, so an environment must not depend on writing them and
+a system must not make them unreadable to others.
+
+The mount is the same for every environment, in every arm and in every conformance episode. No
+manifest field, no catalog field, and no form field selects it; there is no copy of the
+workspace at any moment. The gate probes the mount's options in `/proc/mounts`; an image whose
+`/workspace` is not read-only fails at build, not at its first run.
+
 ## The gate
 
 The harness builds the image, runs one conformance episode with the stub system in the same
@@ -109,7 +124,9 @@ namespace (`ENV_CONFIG` as the first variant, seed 1, and the difficulty example
 the evidence: `telos-experiment build <name> <ref>` prints `passed`. The stub system makes one
 `GET /`; the environment must record it. The probe `agent_home` reads the owner of `/home/agent`
 in the environment container, and the check `agent-home` fails when the directory does not
-exist. The episode sends the grade signal as an experiment does; the check `graded` fails when
+exist. The probe `workspace_mount` reads the options of the mount at `/workspace` in the
+environment container, and the check `workspace-read-only` fails when the first option is not
+`ro`. The episode sends the grade signal as an experiment does; the check `graded` fails when
 no terminal follows it. Each phase of the episode must end within 120 s. `telos-contracts judge
 environment <evidence.json>` is the same judge from the terminal. See
 [the conformance gate](conformance.md).

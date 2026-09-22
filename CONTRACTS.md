@@ -1,4 +1,4 @@
-# Telos contracts — version 0.11.0
+# Telos contracts — version 0.12.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -8,15 +8,17 @@ client library `Telemetry` in the package `telos_contracts`.
 
 This page says what the contract is under briefs B16 (`telos-program/briefs/B16-measurement-flow.md`),
 B17 (`briefs/B17-readiness-record.md`), B19 (`briefs/B19-event-wait.md`), B20.1
-(`briefs/B20.1-contracts-buildable.md`), B21.1 (`briefs/B21.1-contracts-inputs.md`), and B24
-(`briefs/B24-grade-phase.md`). Every record a container writes has one envelope. The harness
+(`briefs/B20.1-contracts-buildable.md`), B21.1 (`briefs/B21.1-contracts-inputs.md`), B24
+(`briefs/B24-grade-phase.md`), and B24.1 (`briefs/B24.1-workspace-mount.md`). Every record a container writes has one envelope. The harness
 stores the payload as is and acts on three reserved records: the ready record, the measurement,
 and the terminal. The system's terminal is the end of its work; the environment's terminal after
 the grade signal is the grade. The harness builds each image and is the one driver of the
 conformance episode; this package is the judge. No name in the contract belongs to one system:
 the variables are `SYSTEM_COMMIT` and `SYSTEM_CONFIG`, the configuration file is
 `/etc/system/config.json`, and the user that runs the agent tool has the home `/home/agent`,
-where the harness copies the login files of its computer before start. This is the tag `v0.11.0`.
+where the harness copies the login files of its computer before start. The harness mounts the
+system's workspace into the environment container at `/workspace`, read-only, in every arm.
+This is the tag `v0.12.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
@@ -30,7 +32,7 @@ where the harness copies the login files of its computer before start. This is t
 | `terminal` | container → harness | The payload of a record whose event is `terminal`: the final word of the container. |
 | `system_catalog` | system → harness | The output of `<image> catalog` of a system. The slots, the forms, the params, the controls, the measurements. |
 | `environment_catalog` | environment → harness | The output of `<image> catalog` of an environment. The variants, the difficulty params, the measurements. |
-| `conformance_evidence` | harness → judge | What one conformance episode produced: the catalog, the arm's ending, the submission and its receipt, every record line of both containers, the three probes. `judge_episode` reads only this. |
+| `conformance_evidence` | harness → judge | What one conformance episode produced: the catalog, the arm's ending, the submission and its receipt, every record line of both containers, the four probes. `judge_episode` reads only this. |
 
 The system never receives a count of attempts, a budget, or a rule about attempts. Attempts are the
 environment's own telemetry, in its records only. `limits` holds `confidence_threshold`,
@@ -133,7 +135,8 @@ conformance episode it copies nothing. The image holds no credential and no git 
 - The system writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`:
   `ready` first, then its own events, its measurements, and one `terminal` when its loop ends.
 - The system gives `/workspace` to the inner-loop agent, one subdirectory `NNNN` per work order, and
-  writes nothing else there. The harness reads it at the end and never changes it.
+  writes nothing else there. The harness reads it at the end and never changes it. What the
+  system writes there is what an environment that grades code reads.
 - One call, made by the harness with `docker exec` inside the container. No port is published.
   Submit: `POST /interface/submissions` with a `submission` body. Reply 201: a
   `submission_receipt`. The loop runs after the reply.
@@ -149,7 +152,13 @@ conformance episode it copies nothing. The image holds no credential and no git 
 and `TELEMETRY_DIR`. The puzzle starts at process start from `ENV_CONFIG`. The user that runs the
 process has the home `/home/agent`, and the harness copies the same login files into it before
 start, so that an environment that grades with an agent of its own can run it; in the conformance
-episode it copies nothing.
+episode it copies nothing. The harness mounts the system's workspace at `/workspace`, read-only,
+from the start of the arm, in every arm and in every conformance episode: one host directory,
+mounted read-write into the system container and read-only into this one. An environment that
+grades code reads it on the grade signal, when the system is stopped and the tree is final; one
+whose tests must write copies the tree into a directory of its own container first; one that does
+not grade code ignores it. The files are the system's user's; the environment reads them as its
+own user.
 
 - One listener, port `8000`, the front of the environment. No `/control` route exists. The
   capture part has no port. No probe route exists: every request the listener receives is a
@@ -202,10 +211,11 @@ enforces it), *the catalog* (`judge_catalog(kind, document)`), and *the mount* (
 evidence)`). The harness runs one **conformance episode** with the code that runs an arm of an
 experiment: the image under test, the catalog's example configuration (`null_form` in every slot,
 the first value of each control), and a counterpart of the other kind in its namespace, the
-contracts' stub unless the build names another; no login file; three probes by `docker exec`
+contracts' stub unless the build names another; no login file; four probes by `docker exec`
 after both containers are ready and before the submission (the owner and mode of
 `/etc/system/config.json`; the owner of `/home/agent` in the container under test; the status of
-`GET /control/`); one submission; the wait for the system's terminal; the stop of the system
+`GET /control/`; the options of the mount at `/workspace` in the environment container); one
+submission; the wait for the system's terminal; the stop of the system
 container; the grade signal to the environment and the wait for its terminal after it; the stop
 of the environment. Each phase must end within 120 s (a build request may raise the bound; the
 episode's `grade_limit_s` is its `time_limit_s`), so the example configuration must run on its
@@ -264,8 +274,10 @@ Each item names the check that tests it.
    (`environment-ready`). The counterpart's is too (`system-ready`).
 3. The stream holds at least one record of a request for `GET /`, a record whose payload holds
    `"method": "GET"` and `"path": "/"`; the stub system makes that request (`environment-url`).
-   `GET /control/` replies 404 from inside the namespace (`no-control`). `/home/agent` exists:
-   the home the harness copies the login files into (`agent-home`).
+   `GET /control/` replies 404 from inside the namespace (`no-control`). The mount at
+   `/workspace` in the environment container is read-only: the first option of its line in
+   `/proc/mounts` is `ro` (`workspace-read-only`). `/home/agent` exists: the home the harness
+   copies the login files into (`agent-home`).
 4. Every line validates as a `record` (`records-lines`); `seq` in order (`records-seq`); one key,
    the key of the counterpart's records (`records-id`); every measurement declared
    (`measurement-declared`); `ready` once (`ready-once`).
@@ -280,6 +292,25 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. The two reserved payloads carry none; their envelope does. A
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
+
+## Changes to 0.12.0 (B24.1)
+
+The workspace mount; no message schema changes but `conformance_evidence`. The harness mounts
+the system's workspace, one host directory, into the environment container of every arm and of
+every conformance episode at `/workspace`, read-only, from the start of the arm, next to the
+read-write mount of the same directory in the system container. An environment that grades code
+reads the tree there on the grade signal; an environment that does not grade code ignores the
+mount. No manifest, catalog, or form field selects it, and there is no copy of the workspace at
+any moment. `conformance_evidence.probes` gains a fourth probe, `workspace_mount`, the options
+of the mount at `/workspace` in the environment container as `awk '$2=="/workspace"{print $4}'
+/proc/mounts` prints them, or null when the probe did not run; `judge_episode` gains the check
+`workspace-read-only` on the environment kind, after `no-control`: the probe is not null and its
+first comma-separated option is `ro`. The system kind has no such check: the system's mount is
+read-write by design. The environment page has the section "The workspace", with the rule that
+the environment reads the files as its own user and must not depend on writing them; the system
+page says that what the system writes into `/workspace` is what a grader reads. The stubs, the
+puzzle's code, the library `Telemetry`, and the measurements are unchanged. Both example
+evidence documents carry the fourth probe.
 
 ## Changes to 0.11.0 (B24)
 

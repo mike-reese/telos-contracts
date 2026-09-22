@@ -13,7 +13,7 @@ needs no credential.
 | --- | --- | --- | --- |
 | Buildable | A `Dockerfile` at the root of the tree; `docker build` with no argument succeeds; the contracts come from the named context `contracts`. | At register and at build. | The harness's build itself. |
 | The catalog | One valid document of the kind. | At build, after the image is built. | `judge_catalog(kind, document)`. |
-| The mount | One conformance episode: the image mounted with the example configuration and a counterpart of the other kind; `ready`, the submission, the records, the terminal, the three probes. | At build, once per built commit. | `judge_episode(kind, evidence)` over the evidence document the harness writes. |
+| The mount | One conformance episode: the image mounted with the example configuration and a counterpart of the other kind; `ready`, the submission, the records, the terminal, the four probes. | At build, once per built commit. | `judge_episode(kind, evidence)` over the evidence document the harness writes. |
 
 A fourth gate is not the judge's. A configuration against a catalog (the slots exist, the
 params are typed, the arms differ in one key) is per experiment and runs at launch in the
@@ -28,9 +28,10 @@ slot, the first value of each control) and a counterpart of the other kind in on
 namespace. The counterpart is the latest passed version of the contracts' stub of the other
 kind, `stub-environment` for a system and `stub-system` for an environment, unless the build
 names another. No login file is copied in. After both containers are ready and before the
-submission, three probes run by `docker exec`: the owner and the mode of
+submission, four probes run by `docker exec`: the owner and the mode of
 `/etc/system/config.json` in the system container, the owner of `/home/agent` in the container
-under test, and the status of `GET /control/` from inside the namespace. The harness submits
+under test, the status of `GET /control/` from inside the namespace, and the options of the
+mount at `/workspace` in the environment container. The harness submits
 once and waits for the system's terminal as it does in an experiment. Then it stops the system
 container, sends the environment the grade signal (`SIGUSR1`), waits for the environment's
 terminal after it, stops the environment, and drains both streams. Each phase must end within
@@ -58,7 +59,7 @@ conformance run, from the run's rows and files. Its schema is `conformance_evide
 | `grade` | `requested` (the harness sent the grade signal), `terminal_seq_before` (the `seq` of the environment's last terminal before it, or null). |
 | `submit` | `status` (the HTTP status of the submission), `receipt` (the reply as JSON, or null). |
 | `records` | `system` and `environment`: the lines of each `records.jsonl` as written, a list of strings. |
-| `probes` | `config_file` (`stat -c '%U %a' /etc/system/config.json`, or null), `control_route` (the HTTP status of `GET /control/`, or null), `agent_home` (`stat -c '%U' /home/agent` in the container under test, or null when the directory does not exist). |
+| `probes` | `config_file` (`stat -c '%U %a' /etc/system/config.json`, or null), `control_route` (the HTTP status of `GET /control/`, or null), `agent_home` (`stat -c '%U' /home/agent` in the container under test, or null when the directory does not exist), `workspace_mount` (the options of the mount at `/workspace` in the environment container from `/proc/mounts`, for example `ro,relatime`, or null when the probe did not run). |
 
 The judge reads only this. A person can write one by hand from any container run. Two passing
 examples are in `examples/episode-001/`, `conformance.evidence.system.json` and

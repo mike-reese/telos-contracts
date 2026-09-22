@@ -321,6 +321,25 @@ def _no_control(checks: _Checks, probe: int | None) -> None:
     checks.add("no-control", probe == 404, f"GET /control/ replied {_said(probe)}, not 404")
 
 
+def _workspace_mount(checks: _Checks, probe: str | None) -> None:
+    """`workspace-read-only`: the environment's mount of the workspace is read-only.
+
+    The probe is the option list of the mount at `/workspace` in the environment container,
+    from `/proc/mounts`; its first comma-separated option is `ro` for a read-only mount. The
+    harness mounts the system's workspace there in every arm; a grader reads it and can change
+    nothing in it. Not reached when the probe did not run.
+    """
+    if probe is None:
+        checks.not_reached("workspace-read-only", why="the probe did not run")
+        return
+    options = probe.strip().split(",")
+    checks.add(
+        "workspace-read-only",
+        options[:1] == ["ro"],
+        f"the mount at /workspace in the environment container is not read-only: {probe.strip()}",
+    )
+
+
 def _graded(checks: _Checks, stream: _Stream, grade: dict, arm: dict) -> None:
     """`graded`, `graded-within-limit`, `terminal-valid`, `terminal-score`, `terminal-detail`.
 
@@ -407,6 +426,7 @@ def judge_episode(kind: str, evidence: dict) -> list[Check]:
         _ready(checks, "system", other)
         _environment_url(checks, own)
         _no_control(checks, probes["control_route"])
+        _workspace_mount(checks, probes["workspace_mount"])
         _agent_home(checks, kind, probes["agent_home"])
         _records(checks, own, other, catalog)
         _graded(checks, own, evidence["grade"], evidence["arm"])

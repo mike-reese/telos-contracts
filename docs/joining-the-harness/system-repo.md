@@ -89,13 +89,16 @@ The process writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by
 `ready` first, its own events with open payloads, its measurements (each name declared in the
 catalog), and one `terminal` when its loop ends, with `score` null and a `detail` of its own, for example the
 stop reason. See [the telemetry](telemetry.md). The workspace `/workspace` is for the agent:
-one subdirectory per unit of work; the process writes nothing else there.
+one subdirectory per unit of work; the process writes nothing else there. What the system
+writes into `/workspace` is what an environment that grades code reads: the harness mounts the
+same directory into the environment container, read-only.
 
 ## The gate
 
 The harness builds the image, runs one conformance episode with the catalog's example
 configuration (`null_form` in every slot) and the stub environment in its namespace, with no
-login copied, runs the three probes (`/etc/system/config.json`, `/home/agent`, `GET /control/`),
-and judges the evidence: `telos-experiment build <name> <ref>` prints `passed`. The episode must
+login copied, runs the four probes (`/etc/system/config.json`, `/home/agent`, `GET /control/`,
+and the environment's mount of `/workspace`, which the system judge does not read), and judges
+the evidence: `telos-experiment build <name> <ref>` prints `passed`. The episode must
 end within 120 s with no model call. `telos-contracts judge system <evidence.json>` is the same
 judge from the terminal. See [the conformance gate](conformance.md).
