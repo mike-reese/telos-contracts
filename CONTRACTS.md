@@ -1,4 +1,4 @@
-# Telos contracts — version 0.12.0
+# Telos contracts — version 0.13.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -9,7 +9,8 @@ client library `Telemetry` in the package `telos_contracts`.
 This page says what the contract is under briefs B16 (`telos-program/briefs/B16-measurement-flow.md`),
 B17 (`briefs/B17-readiness-record.md`), B19 (`briefs/B19-event-wait.md`), B20.1
 (`briefs/B20.1-contracts-buildable.md`), B21.1 (`briefs/B21.1-contracts-inputs.md`), B24
-(`briefs/B24-grade-phase.md`), and B24.1 (`briefs/B24.1-workspace-mount.md`). Every record a container writes has one envelope. The harness
+(`briefs/B24-grade-phase.md`), B24.1 (`briefs/B24.1-workspace-mount.md`), and B24.2
+(`briefs/B24.2-environment-controls.md`). Every record a container writes has one envelope. The harness
 stores the payload as is and acts on three reserved records: the ready record, the measurement,
 and the terminal. The system's terminal is the end of its work; the environment's terminal after
 the grade signal is the grade. The harness builds each image and is the one driver of the
@@ -18,7 +19,8 @@ the variables are `SYSTEM_COMMIT` and `SYSTEM_CONFIG`, the configuration file is
 `/etc/system/config.json`, and the user that runs the agent tool has the home `/home/agent`,
 where the harness copies the login files of its computer before start. The harness mounts the
 system's workspace into the environment container at `/workspace`, read-only, in every arm.
-This is the tag `v0.12.0`.
+An environment declares its own controls in its catalog, chosen once per experiment.
+This is the tag `v0.13.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
@@ -31,7 +33,7 @@ This is the tag `v0.12.0`.
 | `measurement` | container → harness | The payload of a record whose event is `measurement`: a name and a number. |
 | `terminal` | container → harness | The payload of a record whose event is `terminal`: the final word of the container. |
 | `system_catalog` | system → harness | The output of `<image> catalog` of a system. The slots, the forms, the params, the controls, the measurements. |
-| `environment_catalog` | environment → harness | The output of `<image> catalog` of an environment. The variants, the difficulty params, the measurements. |
+| `environment_catalog` | environment → harness | The output of `<image> catalog` of an environment. The variants, the difficulty params, the controls, the measurements. |
 | `conformance_evidence` | harness → judge | What one conformance episode produced: the catalog, the arm's ending, the submission and its receipt, every record line of both containers, the four probes. `judge_episode` reads only this. |
 
 The system never receives a count of attempts, a budget, or a rule about attempts. Attempts are the
@@ -148,7 +150,8 @@ conformance episode it copies nothing. The image holds no credential and no git 
   failure of the arm. The harness reads `records.jsonl` as it is.
 
 **The environment container.** It joins the network namespace of the system container. It reads
-`ARM_KEY`, `ENV_CONFIG` (opaque JSON from its catalog; for the puzzle: variant, seed, difficulty),
+`ARM_KEY`, `ENV_CONFIG` (opaque JSON from its catalog: variant, seed, difficulty, and `controls`,
+the value chosen for each control the catalog declares, `{}` for the puzzle),
 and `TELEMETRY_DIR`. The puzzle starts at process start from `ENV_CONFIG`. The user that runs the
 process has the home `/home/agent`, and the harness copies the same login files into it before
 start, so that an environment that grades with an agent of its own can run it; in the conformance
@@ -188,6 +191,10 @@ The catalog command is a convention, like the variables.
   measurement that is not in the catalog does not exist for the harness. Nothing else declares one.
 - The catalog marks the standard form of each slot. The first value of each control, and the
   first variant, is the standard. The launch form preselects the standard.
+- An environment catalog declares `controls`: an object whose keys are names the environment
+  chooses and whose values are lists of permitted values, the first the standard; `{}` when it
+  declares none. The harness renders them once per experiment, apart from the system's, and
+  hands the chosen values to the environment in `ENV_CONFIG`. No key is fixed by the contract.
 - The form named `null_form` in each slot makes no model call. The conformance episode runs it in
   every slot, so the gate costs nothing and needs no model.
 - `validate_catalog(data)` checks the schema and the rules the schema cannot say: exactly one form
@@ -269,8 +276,8 @@ Each item names the check that tests it.
 1. `<image> catalog` prints one JSON object (`catalog-json`) that validates as an
    `environment_catalog` under `validate_catalog` (`catalog-valid`) and is of the environment kind
    (`catalog-kind`).
-2. Started with the three variables, `ENV_CONFIG` as the first variant, seed 1, and the difficulty
-   examples, the first record of `records.jsonl` in the mounted telemetry directory is `ready`
+2. Started with the three variables, `ENV_CONFIG` as the first variant, seed 1, the difficulty
+   examples, and the first value of each declared control, the first record of `records.jsonl` in the mounted telemetry directory is `ready`
    (`environment-ready`). The counterpart's is too (`system-ready`).
 3. The stream holds at least one record of a request for `GET /`, a record whose payload holds
    `"method": "GET"` and `"path": "/"`; the stub system makes that request (`environment-url`).
@@ -292,6 +299,22 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. The two reserved payloads carry none; their envelope does. A
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
+
+## Changes to 0.13.0 (B24.2)
+
+The environment's own controls; one schema change, `environment_catalog`. The catalog gains
+`controls`, required: an object whose keys are the names the environment chooses and whose
+values are arrays of `value` (`name`, `description`), at least one each, the first the standard;
+`{}` is valid. No key is fixed by the contract, and `validate_catalog` adds no rule: the schema
+says all of it. The harness renders each control on the launch form once for the experiment,
+apart from the system's controls, which stay per arm and equal across arms, and carries the
+chosen values into `ENV_CONFIG` as `controls`, `{"<key>": "<value name>"}`, next to the variant,
+the seed, and the difficulty; the system's `SYSTEM_CONFIG` carries nothing of them. The
+conformance episode takes the first value of each control, as it takes the first variant and
+the difficulty examples. The example environment catalog declares one control, `judge`, with
+the one value `stub`, so that the harness renders a real control on the stubs; the stub
+environment does nothing with it. The system catalog's three fixed control keys are unchanged.
+The stubs, the judges, the library `Telemetry`, and the measurements are unchanged.
 
 ## Changes to 0.12.0 (B24.1)
 

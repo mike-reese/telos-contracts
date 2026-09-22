@@ -1,5 +1,5 @@
 {
-  "contract_version": "0.12.0",
+  "contract_version": "0.13.0",
   "environment_name": "example-environment",
   "environment_version": "0.0.0-example",
   "variants": [
@@ -20,6 +20,14 @@
       "example": 1
     }
   ],
+  "controls": {
+    "judge": [
+      {
+        "name": "stub",
+        "description": "The stub grades nothing; the one value."
+      }
+    ]
+  },
   "measurements": [
     {
       "name": "stages_completed",

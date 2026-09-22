@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:environment_catalog",
   "title": "Environment catalog",
-  "description": "An environment to the harness. The output of `<command> catalog`. A variant that is not here does not exist for the harness. Each array keeps the order the launch form shows.",
+  "description": "An environment to the harness. The output of `<command> catalog`. A variant that is not here does not exist for the harness. Each array keeps the order the launch form shows. The keys of `controls` are the environment's own names; the harness knows none of them.",
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.12.0"
+      "const": "0.13.0"
     },
     "environment_name": {
       "type": "string",
@@ -48,6 +48,17 @@
         "$ref": "urn:telos-contracts:system_catalog#/$defs/param"
       }
     },
+    "controls": {
+      "type": "object",
+      "description": "The controls of the environment, chosen once per experiment: the name of each is a key the environment chooses, its value the permitted values, the first the standard. `{}` when the environment declares none.",
+      "additionalProperties": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "urn:telos-contracts:system_catalog#/$defs/value"
+        }
+      }
+    },
     "measurements": {
       "type": "array",
       "description": "The measurements the image writes. May be empty. Every `measurement` record names one of these. Each has the shape of a system measurement.",
@@ -62,6 +73,7 @@
     "environment_version",
     "variants",
     "difficulty",
+    "controls",
     "measurements"
   ],
   "additionalProperties": false

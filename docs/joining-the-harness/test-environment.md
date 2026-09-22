@@ -33,7 +33,7 @@ The startup script reads them once. The process reads none.
 | Variable | Value |
 | --- | --- |
 | `ARM_KEY` | The arm key, `<run_id>-<arm>`. The key of every record. |
-| `ENV_CONFIG` | Opaque JSON from the catalog: the variant, the seed, and the difficulty. |
+| `ENV_CONFIG` | Opaque JSON from the catalog: the variant, the seed, the difficulty, and `controls`, the value chosen for each control the catalog declares, `{}` when it declares none. |
 | `TELEMETRY_DIR` | The directory of the records file, mounted by the harness. |
 
 The startup script starts the process as an unprivileged user with `--arm-key`, `--config`,
@@ -57,9 +57,18 @@ The harness waits for that record, or for the container to exit, or for 30 s.
 
 `docker run --rm <image> catalog` prints an `environment_catalog`: `environment_name`,
 `environment_version`, `variants` (the first is the standard), `difficulty` (the params of the
-`difficulty` object, each with a type and an example), and `measurements` (each `{name,
-description, role}`). A variant or a measurement that is not in the catalog does not exist for
-the harness.
+`difficulty` object, each with a type and an example), `controls`, and `measurements` (each
+`{name, description, role}`). A variant or a measurement that is not in the catalog does not
+exist for the harness.
+
+`controls` is an object. Each key is a name the environment chooses; its value is the list of
+permitted values, each `{name, description}`, at least one, the first the standard. The
+harness renders each control on the launch form, once for the experiment, apart from the
+system's controls, and hands the chosen values to the environment in `ENV_CONFIG` as
+`controls`, `{"<key>": "<value name>"}`. The harness knows no key by name. An environment that
+declares none writes `"controls": {}`; the harness then hands it `"controls": {}`. A grader
+whose judge is an agent declares the judge's agent tool and model here, so that one agent can
+do the task and another can grade it; the choice is the same in every arm.
 
 ## The records file, the measurements, and the terminal
 
@@ -120,7 +129,8 @@ workspace at any moment. The gate probes the mount's options in `/proc/mounts`; 
 ## The gate
 
 The harness builds the image, runs one conformance episode with the stub system in the same
-namespace (`ENV_CONFIG` as the first variant, seed 1, and the difficulty examples), and judges
+namespace (`ENV_CONFIG` as the first variant, seed 1, the difficulty examples, and the first
+value of each control), and judges
 the evidence: `telos-experiment build <name> <ref>` prints `passed`. The stub system makes one
 `GET /`; the environment must record it. The probe `agent_home` reads the owner of `/home/agent`
 in the environment container, and the check `agent-home` fails when the directory does not

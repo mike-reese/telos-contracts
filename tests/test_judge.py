@@ -503,3 +503,11 @@ def test_the_example_configuration_is_a_valid_configuration():
     from telos_contracts import validate
 
     validate("configuration", copy.deepcopy(example_configuration(catalog("system"))))
+
+
+def test_judge_catalog_of_an_environment_catalog_without_controls_fails_catalog_valid():
+    data = catalog("environment")
+    del data["controls"]
+    problems = failed(judge_catalog("environment", data))
+    assert set(problems) == {"catalog-valid", "catalog-kind"}
+    assert "controls" in problems["catalog-valid"]

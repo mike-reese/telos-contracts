@@ -196,3 +196,29 @@ def test_the_difficulty_param_has_the_shape_of_a_form_param():
     with pytest.raises(ValidationError) as error:
         validate("environment_catalog", catalog)
     assert error.value.validator == "enum"
+
+
+def test_the_example_environment_catalog_declares_the_control_judge_with_stub_first():
+    assert [v["name"] for v in environment()["controls"]["judge"]] == ["stub"]
+
+
+def test_an_environment_catalog_without_controls_fails():
+    catalog = environment()
+    del catalog["controls"]
+    with pytest.raises(ValidationError) as error:
+        validate_catalog(catalog)
+    assert error.value.validator == "required"
+
+
+def test_an_environment_control_with_no_value_fails():
+    catalog = environment()
+    catalog["controls"]["judge"] = []
+    with pytest.raises(ValidationError) as error:
+        validate_catalog(catalog)
+    assert error.value.validator == "minItems"
+
+
+def test_an_environment_catalog_that_declares_no_control_passes():
+    catalog = environment()
+    catalog["controls"] = {}
+    assert validate_catalog(catalog) == "environment_catalog"
