@@ -1,7 +1,7 @@
 #!/bin/sh
 # The startup script of a stub image. It runs once. `STUB_KIND` says which stub. It reads the
 # variables of that kind's contract and starts the stub as the unprivileged user `agent`, whose
-# home is `/home/agent`: the home the harness copies the login files of its computer into. The
+# home is `/home/agent`: where the login files are placed before start. The
 # stub reads no variable. `catalog` prints the catalog. Any other command runs as given.
 set -eu
 : "${STUB_KIND:?}"

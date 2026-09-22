@@ -1,7 +1,7 @@
 # The stub __STUB_KIND__: a repository that exists to meet the standard of a mountable
-# repository. The harness builds it with the named context `contracts`, which holds the
-# contracts package at the version the harness runs. No build argument, no label. The process
-# runs as the user `agent`, whose home `/home/agent` is where the harness copies the login files.
+# repository. It builds with the named context `contracts`, which holds the contracts package.
+# No build argument, no label. The process runs as the user `agent`, whose home `/home/agent`
+# is where the login files are placed before start.
 FROM python:3.12-slim
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl \

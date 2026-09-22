@@ -82,7 +82,7 @@ class Handler(JsonHandler):
 
 
 def grade(signum: int, frame: object) -> None:
-    # The grade signal: the harness says the system's work is done. The stub grades what it
+    # The grade signal: the system's work is done. The stub grades what it
     # has, which is the terminal it already holds, and writes it. The process goes on serving.
     with lock:
         write_terminal()

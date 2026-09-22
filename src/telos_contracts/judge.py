@@ -551,8 +551,7 @@ def write_stub_checkouts(directory: str | Path) -> dict[str, Path]:
             f"# {name}\n\n"
             f"The stub {kind} of the Telos contracts: a repository that exists to meet the "
             "standard of a mountable repository.\n"
-            "`telos-contracts stub-checkouts <directory>` writes it; the harness registers and "
-            "builds it like any repository.\n",
+            "`telos-contracts stub-checkouts <directory>` writes it.\n",
             encoding="utf-8",
         )
         _git(checkout, "init", "-q")

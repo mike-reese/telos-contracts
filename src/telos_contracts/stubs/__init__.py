@@ -32,7 +32,7 @@ class JsonHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def note(self, body: str = "") -> None:
-        # One line for each request. The harness tests read it.
+        # One line for each request. The tests read it.
         if self.log_path:
             with open(self.log_path, "a", encoding="utf-8") as log:
                 line = {"method": self.command, "path": self.path, "body": body}
