@@ -96,7 +96,7 @@ same directory into the environment container, read-only.
 ## The gate
 
 The harness builds the image, runs one conformance episode with the catalog's example
-configuration (`null_form` in every slot) and the stub environment in its namespace, with no
+configuration (`null_form` in every slot) and the stub environment in the same namespace, with no
 login copied, runs the four probes (`/etc/system/config.json`, `/home/agent`, `GET /control/`,
 and the environment's mount of `/workspace`, which the system judge does not read), and judges
 the evidence: `telos-experiment build <name> <ref>` prints `passed`. The episode must

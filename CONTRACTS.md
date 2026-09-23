@@ -149,7 +149,7 @@ conformance episode it copies nothing. The image holds no credential and no git 
 - A container that exits before its terminal, or a time limit that passes before it, is a
   failure of the arm. The harness reads `records.jsonl` as it is.
 
-**The environment container.** It joins the network namespace of the system container. It reads
+**The environment container.** It shares one network namespace with the system container. It reads
 `ARM_KEY`, `ENV_CONFIG` (opaque JSON from its catalog: variant, seed, difficulty, and `controls`,
 the value chosen for each control the catalog declares, `{}` for the puzzle),
 and `TELEMETRY_DIR`. The puzzle starts at process start from `ENV_CONFIG`. The user that runs the
@@ -217,7 +217,7 @@ The gate has three layers, all at the harness's build of a version: *buildable* 
 enforces it), *the catalog* (`judge_catalog(kind, document)`), and *the mount* (`judge_episode(kind,
 evidence)`). The harness runs one **conformance episode** with the code that runs an arm of an
 experiment: the image under test, the catalog's example configuration (`null_form` in every slot,
-the first value of each control), and a counterpart of the other kind in its namespace, the
+the first value of each control), and a counterpart of the other kind in the same namespace, the
 contracts' stub unless the build names another; no login file; four probes by `docker exec`
 after both containers are ready and before the submission (the owner and mode of
 `/etc/system/config.json`; the owner of `/home/agent` in the container under test; the status of

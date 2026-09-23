@@ -1,7 +1,7 @@
 # The test environment
 
 A test environment is the source of the score. The harness launches one container of its image
-for each arm, in the network namespace of the system container, so the agent reaches it at
+for each arm, in one network namespace with the system container, so the agent reaches it at
 `http://localhost:8000` and nothing else can. The environment grades what the agent does and
 writes the score. When the system's work has ended, the harness sends it one grade signal, and
 its next terminal is the grade. This page lists what the image must do. `CONTRACTS.md`
@@ -25,6 +25,10 @@ that grades with an agent of its own can run it. An
 environment that runs no agent ignores them. The startup script may `chown` them to that user.
 The harness records the names of the logins it handed, never their content. In the conformance
 episode nothing is copied in.
+
+In an experiment the environment reaches the internet, and so its model provider, for the whole
+arm. The grade is included: the namespace outlives the stop of the system. An environment that
+grades with a model makes its call on the grade signal, with the logins above and this network.
 
 ## The three variables
 
