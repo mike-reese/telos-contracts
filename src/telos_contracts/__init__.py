@@ -25,7 +25,7 @@ __all__ = [
     "validate_catalog",
 ]
 
-CONTRACT_VERSION = "0.15.0"
+CONTRACT_VERSION = "0.16.0"
 
 # The measurements every system declares, with the role `cost`, and writes at least once before
 # its first terminal. A system names any others it likes; these four compare across systems.

@@ -95,12 +95,12 @@ def test_a_bad_payload_raises_before_anything_is_written():
 
 
 def test_a_system_terminal_has_no_score_field():
-    record = Telemetry(io.StringIO()).terminal("stopped")
-    assert record["payload"] == {"status": "stopped", "completed": None, "detail": None}
+    record = Telemetry(io.StringIO()).terminal("truncated")
+    assert record["payload"] == {"status": "truncated", "completed": None, "detail": None}
 
 
 def test_an_environment_terminal_carries_its_score_even_when_null():
-    record = Telemetry(io.StringIO()).terminal("stopped", score=None)
+    record = Telemetry(io.StringIO()).terminal("truncated", score=None)
     assert "score" in record["payload"] and record["payload"]["score"] is None
 
 

@@ -150,8 +150,11 @@ def test_the_example_system_catalog_declares_the_four_core_measurements_as_cost(
     assert roles == {name: "cost" for name in CORE_MEASUREMENTS}
 
 
-def test_the_example_environment_catalog_declares_one_progress_measurement():
-    assert [m["role"] for m in environment()["measurements"]] == ["progress"]
+def test_the_example_environment_catalog_declares_the_progress_count_and_the_score():
+    measurements = environment()["measurements"]
+    assert [(m["name"], m["role"]) for m in measurements] == [
+        ("stages_completed", "progress"), ("score", "progress"),
+    ]  # fmt: skip
 
 
 def test_a_system_catalog_without_a_core_measurement_fails():

@@ -73,10 +73,12 @@ class Telemetry:
         score: float | None | object = NO_SCORE,
         detail: Any = None,
     ) -> dict[str, Any]:
-        """Write one `terminal` record: the final word of the container. The last one is final.
+        """Write one `terminal` record: the final word of the container, when its work has
+        ended and never before. The last one is final.
 
         An environment passes `score`, a number or None: the grade. A system passes none, and
-        its terminal has no `score` field.
+        its terminal has no `score` field. A score held while the work goes on is a
+        measurement, `score`, not a terminal.
         """
         payload: dict[str, Any] = {"status": status, "completed": completed}
         if score is not NO_SCORE:

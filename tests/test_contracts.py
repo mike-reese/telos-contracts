@@ -139,10 +139,15 @@ def test_the_terminal_is_the_last_example_record_of_each_writer(writer):
     assert read_records(writer)[-1]["event"] == "terminal"
 
 
-def test_the_system_writes_one_terminal_and_the_environment_one_per_grade_and_one_at_the_signal():
-    # The environment's example: one after the graded request, one on the grade signal.
+def test_the_system_writes_one_terminal_and_the_environment_one_on_the_grade_signal():
+    # The environment's example: the `score` measurement after the graded request, then the
+    # grade. No terminal before the signal: a terminal is a final word.
     assert [r["event"] for r in read_records("system")].count("terminal") == 1
-    assert [r["event"] for r in read_records("environment")].count("terminal") == 2
+    events = [r["event"] for r in read_records("environment")]
+    assert events.count("terminal") == 1 and events[-1] == "terminal"
+    assert payloads("environment", "measurement")[-1] == {
+        "name": "score", "value": 0.9302, "of": None,
+    }  # fmt: skip
 
 
 def test_the_environment_terminal_carries_the_score():
@@ -162,7 +167,9 @@ def test_the_system_example_writes_each_core_measurement_before_its_terminal():
 
 
 def test_the_example_progress_measurement_reaches_one_of_one():
-    measurement = payloads("environment", "measurement")[-1]
+    measurement = next(
+        m for m in payloads("environment", "measurement") if m["name"] == "stages_completed"
+    )
     assert (measurement["value"], measurement["of"]) == (1, 1)
 
 

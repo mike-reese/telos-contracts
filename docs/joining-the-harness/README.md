@@ -46,7 +46,7 @@ five items the harness enforces and when, is `docs/mountable_repository.md` in t
    them under the run and the arm, which no container is told. The payload is the repository's
    own JSON. Three event names are reserved, `ready`, `measurement`, and `terminal`.
 5. **End with a terminal.** The last word of a container is a `terminal` record: its status and
-   whether it completed. The system writes it when its work is done, with no score. The
+   whether it completed, written when its work has ended and never before. The system writes it when its work is done, with no score. The
    environment writes it on the grade signal, `SIGUSR1`, which the harness sends once the
    system's work has ended, and gives the score. The harness reads `status`, `completed`, and
    `score` and nothing else inside any payload. A system also writes the four core

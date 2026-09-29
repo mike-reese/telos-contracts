@@ -52,11 +52,14 @@ second `ready`, is a failure of the arm. The harness reads nothing inside it.
 total when one exists ("2 of 7"). The harness stores it; it does not know what the name means.
 
 **A terminal** is a record with `event` `terminal` and the payload `{status, completed, score,
-detail}`: `status` one of `completed`, `stopped`, `failed`; `completed` a boolean or null;
-`score` a number or null; `detail` open JSON. A container may write `terminal` more than once;
-the last one is its final word. The environment writes one on the grade signal, one after each
-graded request if it grades as it goes, and one at stop, each with a `score`. The system writes
-one when its loop ends, with no `score` field: the score is never the system's.
+detail}`: `status` one of `completed` (the work itself ended it), `truncated` (a bound ended it
+before the goal), `failed` (the writer could not do its work); `completed` a boolean or null;
+`score` a number or null; `detail` open JSON. A terminal is a final word, written when the work
+has ended and never before. A container may write `terminal` more than once; the last one is
+its final word. The environment writes one on the grade signal and one at stop, each with a
+`score`; a score it holds while the system works is the measurement `score`, role `progress`.
+The system writes one when its loop ends, with no `score` field: the score is never the
+system's.
 
 ## The roles and the core measurements
 

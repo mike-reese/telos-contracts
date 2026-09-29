@@ -1,4 +1,4 @@
-# Telos contracts — version 0.15.0
+# Telos contracts — version 0.16.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -23,7 +23,8 @@ the system's variables are `SYSTEM_CONFIG` and `ENVIRONMENT_URL`, the configurat
 runs the agent tool has the home `/home/agent`, where the harness copies the login files of its
 computer before start. The harness mounts the system's workspace into the environment container
 at `/workspace`, read-only, in every arm. An environment declares its own controls in its
-catalog, chosen once per experiment. This is the tag `v0.15.0`.
+catalog, chosen once per experiment. A terminal is a final word, written when the work has
+ended and never before. This is the tag `v0.16.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
@@ -71,15 +72,18 @@ the harness waits for it, or for the container to exit, or for 30 s. A first rec
 when one exists ("2 of 7"). The harness stores it; it does not know what the name means.
 
 **A terminal** is a record with `event` `terminal` and the payload `{status, completed, score,
-detail}`: `status` one of `completed`, `stopped`, `failed`; `completed` a boolean or null; `score`
-a number or null; `detail` open JSON. A container may write `terminal` more than once; the last
-one is its final word. The system writes one when its loop ends, with no `score` field: the score
-is never the system's. That record is the end of the system's work, and the harness asks the
-system nothing after the submission.
-The environment writes one on the grade signal, the grade of the arm; one after each graded
-request if it grades as it goes; and one at stop, which says what it knew if the grade was cut
-short. `status`, `completed`, and `score` are the only fields inside any payload that the harness
-reads.
+detail}`: `status` one of `completed`, `truncated`, `failed`; `completed` a boolean or null;
+`score` a number or null; `detail` open JSON. A terminal is the final word of a container,
+written when its work has ended and never before. `completed` says the work itself ended it,
+the goal met; `truncated` says a bound ended it before the goal: a time limit, a rule, a stop;
+`failed` says the writer could not do its work. A container may write `terminal` more than
+once; the last one is its final word. The system writes one when its loop ends, with no `score`
+field: the score is never the system's. That record is the end of the system's work, and the
+harness asks the system nothing after the submission. The environment writes one on the grade
+signal, the grade of the arm, and one at stop, which says what it knew if the grade was cut
+short. It writes none before the grade signal: a score it holds while the system works is the
+measurement `score`, below. `status`, `completed`, and `score` are the only fields inside any
+payload that the harness reads.
 
 ## The measurements in the catalog
 
@@ -103,6 +107,12 @@ output), `input_tokens`, `output_tokens`, and `elapsed_s` (seconds from the subm
 compare across systems; a system names any others it likes. `CORE_MEASUREMENTS` holds the four;
 `validate_catalog` refuses a system catalog without them, and the judge checks that they are
 written (`core-measurements`). An environment has no core measurement.
+
+**The score measurement.** An environment that grades as it goes declares a measurement named
+`score` with the role `progress` and writes it when its score changes, `of` null: the meter, a
+reading while the system works. It is provisional, not a final word, and the harness's decision
+rule never reads it: the grade is the `score` of the terminal after the grade signal. An
+environment that knows nothing until the grade declares none.
 
 ## The client library
 
@@ -187,15 +197,16 @@ own user.
   `docker run <image> catalog` prints the catalog.
 - It writes its records to stdout through the library: `ready` first, once the listener is bound
   and before the first request; at least one record per request, as it happens; its
-  measurements when they change; a `terminal` whenever it has a score to give, with the answer
-  key in `detail`.
+  measurements when they change, `score` among them when it grades as it goes. It writes no
+  `terminal` before the grade signal: a terminal is a final word, and its work has not ended.
 - When the system's work has ended, the harness stops the system container and sends the
   environment's process `SIGUSR1`, the grade signal. The environment grades what it has and
-  writes one `terminal`: the grade, the score of the arm. It writes one even when nothing changed
-  since its last terminal. The harness waits `grade_limit_s` for it, a bound the experiment sets.
-  Then the harness stops it (`SIGTERM`); the stop writes one more terminal, which says what the
-  grader knew if the grade was cut short. Both handlers are in the process, standard library, no
-  thread; the startup script `exec`s the process so that the signals reach it.
+  writes one `terminal`: the grade, the score of the arm, with the answer key in `detail`. It
+  writes one even when nothing changed since its last measurement. The harness waits
+  `grade_limit_s` for it, a bound the experiment sets. Then the harness stops it (`SIGTERM`);
+  the stop writes one more terminal, which says what the grader knew if the grade was cut
+  short. Both handlers are in the process, standard library, no thread; the startup script
+  `exec`s the process so that the signals reach it.
 - The harness gets the score from the last terminal of the environment, never from the system.
 
 ## The catalog command
@@ -316,6 +327,21 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. The two reserved payloads carry none; their envelope does. A
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
+
+## Changes to 0.16.0
+
+A terminal is a final word. `terminal.status` is `completed`, `truncated`, or `failed`;
+`stopped` leaves, a word that named both a loop a bound ended and, in the puzzle, a snapshot of
+a puzzle not yet solved. A container writes `terminal` when its work has ended and never before:
+the system when its loop ends, as before; the environment on the grade signal and at stop, and
+no longer after each graded request. The score an environment holds while the system works is
+the measurement `score`, role `progress`, written when it changes. One schema change,
+`terminal`. The judges are unchanged. The stub environment writes `stages_completed`
+and `score` on the first request of the agent and its first terminal on the grade signal; the
+example environment catalog declares `score`; the example environment stream holds the `score`
+measurement at seq 4 and the grade at seq 5, and both example evidence documents carry
+`terminal_seq_before: null`. The library `Telemetry` is unchanged. An image built for 0.15.0 is
+not mountable.
 
 ## Changes to 0.15.0
 
@@ -610,3 +636,9 @@ trace call is a reader of that file. No schema field changed. Only the version n
     stdout sees the lines (0.14.0).
 39. `model.endpoint` is optional: the agent tool that `controls.agent_harness` names reaches the
     model, and only a system that calls a model itself names where (0.15.0).
+40. `truncated`, not `stopped`, for work that a bound ended before the goal: the word names the
+    bound, and `stopped` had come to mean "not solved yet" in a snapshot the puzzle wrote as a
+    terminal while the system worked. A terminal with a status of "in progress" would be a
+    contradiction, so the running score is a measurement instead (0.16.0).
+41. `score` is a measurement the contract names, not a fourth reserved record: the harness
+    stores and draws it as any measurement and reads no score but the grade's (0.16.0).

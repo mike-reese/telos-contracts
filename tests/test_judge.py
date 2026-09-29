@@ -281,7 +281,8 @@ def test_an_undeclared_measurement_fails_measurement_declared_only():
     data["catalog"]["measurements"] = []
     problems = failed(judge_episode("environment", data))
     assert problems == {
-        "measurement-declared": "the catalog does not declare the measurement 'stages_completed'"
+        "measurement-declared": "the catalog does not declare the measurement "
+        "'score', 'stages_completed'"
     }
 
 
@@ -357,21 +358,19 @@ def test_an_environment_with_no_terminal_fails_graded_and_the_three_after_are_no
     assert problems["terminal-score"] == "not reached: no terminal record"
 
 
-def test_the_example_environment_is_graded_by_the_terminal_after_the_one_before_the_signal():
-    # The example stream: a terminal at seq 4 after the graded request, the grade at seq 5.
+def test_the_example_environment_is_graded_by_its_first_terminal_after_the_signal():
+    # The example stream: the `score` measurement at seq 4 after the graded request, the grade
+    # at seq 5, and no terminal before the signal.
     data = evidence("environment")
-    assert data["grade"] == {"requested": True, "terminal_seq_before": 4}
-    seqs = [
-        json.loads(line)["seq"]
-        for line in data["records"]["environment"]
-        if '"event": "terminal"' in line
-    ]
-    assert seqs == [4, 5]
+    assert data["grade"] == {"requested": True, "terminal_seq_before": None}
+    records = [json.loads(line) for line in data["records"]["environment"]]
+    assert [r["seq"] for r in records if r["event"] == "terminal"] == [5]
+    assert records[4]["event"] == "measurement" and records[4]["payload"]["name"] == "score"
     assert failed(judge_episode("environment", data)) == {}
 
 
 def test_an_environment_whose_last_terminal_is_from_before_the_signal_fails_graded_only():
-    # The environment wrote nothing on the signal: its last terminal is the one the harness saw
+    # The environment wrote nothing on the signal: its last terminal is one the harness saw
     # before it. The stop terminal is not there either (the arm was drained before it came).
     data = evidence("environment")
     data["grade"]["terminal_seq_before"] = 5

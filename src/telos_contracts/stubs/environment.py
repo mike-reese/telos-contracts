@@ -2,8 +2,9 @@
 
 The startup script of the image gives it the flags. It serves one port. It has no `/control`
 route. Through the library `Telemetry` it writes `ready` after the bind, one `request` record
-per request, the `progress` measurement its catalog declares, and a `terminal` after each
-request of the agent, one on the grade signal (`SIGUSR1`), and one at stop (`SIGTERM`). Failure
+per request, the two measurements its catalog declares (`stages_completed` and `score`) on the
+first request of the agent, one `terminal` on the grade signal (`SIGUSR1`), and one at stop
+(`SIGTERM`). It writes no terminal before the grade signal: a terminal is a final word. Failure
 mode: `--mode no-ready` writes no `ready` record.
 """
 
@@ -70,17 +71,18 @@ class Handler(JsonHandler):
         self.reply(404, {"error": "unknown"})
 
     def agent_request(self, method: str, status: int) -> None:
-        """One request of the agent: the record, the measurement when it changes, the terminal."""
+        """One request of the agent: the record, and on the first the two measurements. No
+        terminal: the stub's work has not ended until the grade signal."""
         state["agent_requests"] += 1
         telemetry.emit("request", {"method": method, "path": self.path, "status": status})
         if state["agent_requests"] == 1:
             telemetry.measure("stages_completed", 1, of=1)
-        write_terminal()
+            telemetry.measure("score", example_terminal()["score"])
 
 
 def grade(signum: int, frame: object) -> None:
-    # The grade signal: the system's work is done. The stub grades what it
-    # has, which is the terminal it already holds, and writes it. The process goes on serving.
+    # The grade signal: the system's work is done. The stub grades what it has, the example's
+    # final word, and writes its first terminal. The process goes on serving.
     with lock:
         write_terminal()
 

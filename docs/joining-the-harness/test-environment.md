@@ -80,12 +80,13 @@ The process writes its records to stdout through the library, and nothing else t
 - At least one record per request of the agent, as it happens, with an event name of its own
   (for example `request`) and an open payload (for example the method, the path, the status).
 - A `measurement` when a value it declares changes: for example a `progress` count of stages
-  with the total in `of`, or a `count` of attempts.
-- A `terminal` whenever it has a score to give: `status`, `completed`, a numeric `score`, and
-  `detail` that is not null, holding what a reader needs, for example the answer key, the
-  variant, the seed, and the elapsed time. A puzzle that grades as it goes writes one after
-  each graded request. Every environment writes one on the grade signal, below. The last
-  terminal is the score of the arm.
+  with the total in `of`, or a `count` of attempts. A puzzle that grades as it goes declares
+  `score`, role `progress`, and writes it when its score changes: the meter while the system
+  works.
+- A `terminal` on the grade signal, below, and at stop, never before: `status` (`completed` or
+  `truncated`), `completed`, a numeric `score`, and `detail` that is not null, holding what a
+  reader needs, for example the answer key, the variant, the seed, and the elapsed time. The
+  last terminal is the score of the arm.
 
 See [the telemetry](telemetry.md).
 
@@ -94,8 +95,8 @@ See [the telemetry](telemetry.md).
 The end of an arm is two events. The first is the system's `terminal`: its work is done. The
 harness then stops the system container, and sends the environment's process `SIGUSR1`, the
 grade signal. The environment grades what it has and writes one `terminal`: the grade, the
-score of the arm. It writes one even when nothing changed since its last terminal. A puzzle
-that grades every request answers at once with the terminal it already holds. A grader that
+score of the arm. It writes one even when nothing changed since its last measurement. A puzzle
+that grades every request answers at once with the score it already holds. A grader that
 knows nothing until the system stops runs its tests first, and writes the terminal when they
 are done. The harness waits `grade_limit_s` for that terminal, a bound the experiment sets, not
 the image; a grade that does not come within it is a failed arm.

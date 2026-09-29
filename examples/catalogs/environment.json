@@ -1,5 +1,5 @@
 {
-  "contract_version": "0.15.0",
+  "contract_version": "0.16.0",
   "environment_name": "example-environment",
   "environment_version": "0.0.0-example",
   "variants": [
@@ -32,6 +32,11 @@
     {
       "name": "stages_completed",
       "description": "The count of stages completed, of the count of stages.",
+      "role": "progress"
+    },
+    {
+      "name": "score",
+      "description": "The score the environment holds now: a reading of the meter while the system works, not the grade.",
       "role": "progress"
     }
   ]
