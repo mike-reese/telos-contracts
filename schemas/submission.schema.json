@@ -2,27 +2,21 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:submission",
   "title": "Submission",
-  "description": "Harness to Telos. The body of POST /interface/submissions, sent by docker exec into the Telos container. The task is the declarative prompt. The key is opaque. Every other input of the arm is in the configuration file.",
+  "description": "Harness to the system. The body of POST /interface/submissions, sent by docker exec into the system container. The task is the declarative prompt, the one instruction. Every other input of the arm is in the configuration file.",
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.13.0"
+      "const": "0.14.0"
     },
     "task": {
       "type": "string",
       "minLength": 1,
       "description": "The declarative prompt, as text. It states the intended outcome. It is the one instruction."
-    },
-    "key": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The opaque key of the prompt. The harness gives it; Telos reads nothing into it."
     }
   },
   "required": [
     "contract_version",
-    "task",
-    "key"
+    "task"
   ],
   "additionalProperties": false
 }

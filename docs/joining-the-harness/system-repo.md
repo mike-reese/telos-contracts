@@ -28,23 +28,23 @@ names of the logins it handed, never their content. There is no API key and no k
 In the conformance episode nothing is copied in, so the example configuration must run with no
 login.
 
-## The five variables
+## The two variables
 
-The startup script reads them once. The process reads none.
+The startup script reads them once. The process reads none. Nothing the harness owns, no run,
+arm, key, or commit, reaches the container.
 
 | Variable | Value |
 | --- | --- |
-| `ARM_KEY` | The arm key, `<run_id>-<arm>`. The key of every record. The submission carries the same key. |
-| `SYSTEM_COMMIT` | The commit of the manifest. |
 | `SYSTEM_CONFIG` | The configuration file as JSON: the `configuration` schema. |
-| `TELEMETRY_DIR` | The directory of the records file, mounted by the harness. |
 | `ENVIRONMENT_URL` | `http://localhost:8000`, the test environment in the same network namespace. |
 
 ## The startup script
 
 It writes `SYSTEM_CONFIG` to `/etc/system/config.json`, owned by root, read-only. Then it starts
-the process as an unprivileged user with the file, the key, and the directories as flags:
-`--config`, `--arm-key`, `--telemetry-dir`, `--workspace-dir /workspace`, `--environment-url`.
+the process as an unprivileged user, with a clear environment (`env -i`, then only what the
+process needs, for example `HOME` and `PATH`), and with the file and the directories as flags,
+for example `--config`, `--workspace-dir /workspace`, `--data-dir /var/lib/system`,
+`--environment-url`. Nothing the process starts inherits a variable of the harness.
 `docker run <image> catalog` runs the catalog command instead.
 
 ## The configuration file
@@ -64,9 +64,9 @@ through the library, `telemetry.ready()`, as the first record of its stream. The
 for that record, or for the container to exit, or for 30 s, before it sends the prompt. Then
 it makes one call by `docker exec` with `curl`.
 
-**Submit.** `POST /interface/submissions` with a `submission` body: `contract_version`, `task`
-(the declarative prompt), `key` (the arm key). Reply 201 with a `submission_receipt`:
-`submission_id` and the same `key`. The loop runs after the reply.
+**Submit.** `POST /interface/submissions` with a `submission` body: `contract_version` and `task`
+(the declarative prompt). Reply 201 with a `submission_receipt`: `contract_version` and
+`submission_id`, the system's own name for the prompt. The loop runs after the reply.
 
 The end of the work is the `terminal` record the process writes when its loop ends. The harness
 reads the stream as it grows and asks the process nothing after the submission. The container
@@ -83,15 +83,22 @@ standard), and `measurements` (each `{name, description, role}`). The document i
 the registry of the system at run time. A form or a measurement that is not in the catalog
 does not exist for the harness.
 
-## The records file and the terminal
+## The records, the workspace, and the data directory
 
-The process writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`:
-`ready` first, its own events with open payloads, its measurements (each name declared in the
-catalog), and one `terminal` when its loop ends, with `score` null and a `detail` of its own, for example the
-stop reason. See [the telemetry](telemetry.md). The workspace `/workspace` is for the agent:
-one subdirectory per unit of work; the process writes nothing else there. What the system
-writes into `/workspace` is what an environment that grades code reads: the harness mounts the
-same directory into the environment container, read-only.
+The process writes its records to stdout through the library: `ready` first, its own events
+with open payloads, its measurements (each name declared in the catalog, the four core ones
+among them: `total_tokens`, `input_tokens`, `output_tokens`, `elapsed_s`, each before the
+terminal), and one `terminal` when its loop ends, with no `score` and a `detail` of its own, for
+example the stop reason. Nothing else goes to stdout: logs go to stderr, and every process it
+starts gets its own stdout. See [the telemetry](telemetry.md).
+
+`/workspace` is one working area for the system's inner loop. What the system writes into it is
+what an environment that grades code reads: the harness mounts the same directory into the
+environment container, read-only.
+
+`/var/lib/system` is the data directory: the system's own state, its memory. After the harness
+stops the system container, it copies that directory into `data/` of the arm's artifact root,
+when it exists, and reads nothing in it.
 
 ## The gate
 

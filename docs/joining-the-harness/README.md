@@ -10,8 +10,8 @@ five items the harness enforces and when, is `docs/mountable_repository.md` in t
 
 | Page | What it says |
 | --- | --- |
-| [The system repository](system-repo.md) | The image, the five variables, the startup script, the configuration file, the front, the ready record, the one call, the catalog, the records file, the terminal. |
-| [The test environment](test-environment.md) | The image, the three variables, the one listener, the ready record, the catalog, the records file, the measurements, the terminal, the grade signal. |
+| [The system repository](system-repo.md) | The image, the two variables, the startup script, the configuration file, the front, the ready record, the one call, the catalog, the records on stdout, the terminal, the workspace, the data directory. |
+| [The test environment](test-environment.md) | The image, the variable, the one listener, the ready record, the catalog, the records on stdout, the measurements, the terminal, the grade signal. |
 | [The telemetry](telemetry.md) | The envelope, the three reserved records, the roles, the library with its four calls, and what the harness does with each. |
 | [The conformance gate](conformance.md) | The layers of the gate, the evidence document, the two judges, `telos-contracts judge`, what each check means, and how to read a failure. |
 
@@ -40,15 +40,17 @@ five items the harness enforces and when, is `docs/mountable_repository.md` in t
    harness knows the container can take the prompt. No image declares a Docker probe and no
    environment serves a probe route: every request an environment receives is a request of
    the agent, and it records every one.
-4. **Write one file.** Every record the container writes goes to `<TELEMETRY_DIR>/records.jsonl`
-   through one envelope: `contract_version`, `key`, `seq`, `time`, `event`, `payload`. The
-   key is the arm key the harness hands in as `ARM_KEY`. The payload is the repository's own
-   JSON. Three event names are reserved, `ready`, `measurement`, and `terminal`.
-5. **End with a terminal.** The last word of a container is a `terminal` record: its status,
-   whether it completed, and its score. The system writes it when its work is done and gives
-   null. The environment writes it on the grade signal, `SIGUSR1`, which the harness sends once
-   the system's work has ended, and gives the score. The harness reads `status`, `completed`,
-   and `score` and nothing else inside any payload.
+4. **Write to stdout.** Every record the container writes goes to its stdout, one line each,
+   through one envelope: `contract_version`, `seq`, `time`, `event`, `payload`. Nothing else
+   goes there. The container never learns where the lines go: the harness reads them and files
+   them under the run and the arm, which no container is told. The payload is the repository's
+   own JSON. Three event names are reserved, `ready`, `measurement`, and `terminal`.
+5. **End with a terminal.** The last word of a container is a `terminal` record: its status and
+   whether it completed. The system writes it when its work is done, with no score. The
+   environment writes it on the grade signal, `SIGUSR1`, which the harness sends once the
+   system's work has ended, and gives the score. The harness reads `status`, `completed`, and
+   `score` and nothing else inside any payload. A system also writes the four core
+   measurements before its terminal.
 6. **Pass the judge.** The harness builds your image, runs one conformance episode with the
    catalog's example configuration and a stub counterpart of the other kind, and judges the
    evidence; `telos-experiment build <name> <ref>` is the command. The episode must end within
@@ -67,7 +69,7 @@ harness stores every record and draws every measurement by its role.
 The schemas in `schemas/` are the one source of truth; `CONTRACTS.md` at the root of this
 package summarizes them and lists the checks. The harness is `telos-experiment-harness`; its
 README links here, and its `docs/mountable_repository.md` is the standard of a mountable
-repository. The design is briefs B16, B17, B20, B20.1, and B21.1 of the program,
+repository. The design is briefs B16, B17, B20, B20.1, B21.1, and B26 of the program,
 `briefs/B16-measurement-flow.md`, `briefs/B17-readiness-record.md`, `briefs/B20-registry.md`,
-`briefs/B20.1-contracts-buildable.md`, and `briefs/B21.1-contracts-inputs.md`, and the drawn page
-`measurement-flow.html` next to this file.
+`briefs/B20.1-contracts-buildable.md`, `briefs/B21.1-contracts-inputs.md`, and
+`briefs/B26-one-way-telemetry.md`, and the drawn page `measurement-flow.html` next to this file.

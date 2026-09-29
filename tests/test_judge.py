@@ -24,16 +24,16 @@ SYSTEM_CHECKS = [
     "agent-home",
     "submit-call",
     "receipt-valid",
-    "receipt-id",
     "terminal",
     "alive",
     "within-limit",
     "records-lines",
     "records-seq",
-    "records-id",
     "measurement-declared",
     "ready-once",
+    "core-measurements",
     "terminal-status",
+    "terminal-no-score",
 ]
 ENVIRONMENT_CHECKS = [
     "environment-ready",
@@ -44,7 +44,6 @@ ENVIRONMENT_CHECKS = [
     "agent-home",
     "records-lines",
     "records-seq",
-    "records-id",
     "measurement-declared",
     "ready-once",
     "graded",
@@ -90,7 +89,7 @@ def test_the_environment_example_passes_every_check_in_the_order_of_the_requirem
 
 
 @pytest.mark.parametrize("kind", ["system", "environment"])
-def test_the_example_evidence_holds_the_example_record_files_as_written(kind):
+def test_the_example_evidence_holds_the_example_record_lines_as_read(kind):
     # The example evidence is built from the example files. They must not drift apart.
     for writer in ("system", "environment"):
         path = EPISODE / "telemetry" / writer / "records.jsonl"
@@ -165,24 +164,21 @@ def test_a_failed_submit_fails_submit_call_and_the_receipt_checks_are_not_reache
     data = evidence("system")
     data["submit"]["status"] = 500
     problems = failed(judge_episode("system", data))
-    assert set(problems) == {"submit-call", "receipt-valid", "receipt-id"}
+    assert set(problems) == {"submit-call", "receipt-valid"}
     assert problems["submit-call"] == "the submit call replied 500, not 201"
     assert problems["receipt-valid"] == "not reached: the submit call failed"
-    assert problems["receipt-id"] == "not reached: the submit call failed"
 
 
-def test_a_receipt_for_another_key_fails_receipt_id_only():
+def test_a_receipt_that_carries_a_key_fails_receipt_valid_only():
     data = evidence("system")
-    data["submit"]["receipt"]["key"] = "another-key"
-    assert list(failed(judge_episode("system", data))) == ["receipt-id"]
+    data["submit"]["receipt"]["key"] = "run-001-control"
+    assert list(failed(judge_episode("system", data))) == ["receipt-valid"]
 
 
-def test_a_receipt_that_is_not_json_fails_receipt_valid():
+def test_a_receipt_that_is_not_json_fails_receipt_valid_only():
     data = evidence("system")
     data["submit"]["receipt"] = None
-    problems = failed(judge_episode("system", data))
-    assert set(problems) == {"receipt-valid", "receipt-id"}
-    assert problems["receipt-valid"] == "the reply is not JSON"
+    assert failed(judge_episode("system", data)) == {"receipt-valid": "the reply is not JSON"}
 
 
 def test_a_system_with_no_terminal_fails_terminal_and_terminal_status_is_not_reached():
@@ -194,7 +190,7 @@ def test_a_system_with_no_terminal_fails_terminal_and_terminal_status_is_not_rea
         "ended_within_limit": False,
     }
     problems = failed(judge_episode("system", data))
-    assert set(problems) == {"terminal", "within-limit", "terminal-status"}
+    assert set(problems) == {"terminal", "within-limit", "terminal-status", "terminal-no-score"}
     assert problems["terminal-status"] == "not reached: no terminal record"
     assert problems["within-limit"] == "the arm did not end within 120 s"
 
@@ -208,7 +204,7 @@ def test_an_exit_before_the_terminal_fails_alive():
         "ended_within_limit": True,
     }
     problems = failed(judge_episode("system", data))
-    assert set(problems) == {"terminal", "alive", "terminal-status"}
+    assert set(problems) == {"terminal", "alive", "terminal-status", "terminal-no-score"}
     assert "exited with code 3" in problems["alive"]
 
 
@@ -236,19 +232,48 @@ def test_a_line_that_is_not_json_fails_records_lines_and_records_seq():
     assert set(failed(judge_episode("system", data))) == {"records-lines", "records-seq"}
 
 
-def test_records_keyed_with_the_example_key_while_the_counterpart_has_the_arm_key_fail_records_id():
-    # A repository that keys every record with a key of its own, not ARM_KEY.
-    data = evidence("environment")
+def test_records_that_carry_a_key_fail_records_lines_only():
+    # A repository written for 0.13.0 keys every record; 0.14.0 has no key in the envelope.
+    data = evidence("system")
     data["records"]["system"] = [
-        line.replace('"key": "run-001-control"', '"key": "arm-7"')
+        json.dumps({**json.loads(line), "key": "run-001-control"})
         for line in data["records"]["system"]
     ]
-    problems = failed(judge_episode("environment", data))
-    assert list(problems) == ["records-id"]
-    assert (
-        problems["records-id"]
-        == "the records name 'run-001-control'; the counterpart's records name 'arm-7'"
-    )
+    assert list(failed(judge_episode("system", data))) == ["records-lines"]
+
+
+def core_line(data: dict, name: str) -> int:
+    lines = data["records"]["system"]
+    return next(i for i, line in enumerate(lines) if f'"name": "{name}"' in line)
+
+
+def test_a_system_that_never_writes_a_core_measurement_fails_core_measurements_only():
+    data = evidence("system")
+    lines = data["records"]["system"]
+    index = core_line(data, "elapsed_s")
+    lines[index] = lines[index].replace('"elapsed_s"', '"total_tokens"')
+    assert failed(judge_episode("system", data)) == {
+        "core-measurements": "no measurement 'elapsed_s' before the system's first terminal"
+    }
+
+
+def test_a_core_measurement_written_only_after_the_terminal_fails_core_measurements_only():
+    data = evidence("system")
+    lines = data["records"]["system"]
+    index = core_line(data, "elapsed_s")
+    measurement, terminal = json.loads(lines[index]), json.loads(lines[index + 1])
+    # The same seq values, the two events in the other order.
+    lines[index] = json.dumps({**terminal, "seq": measurement["seq"]})
+    lines[index + 1] = json.dumps({**measurement, "seq": terminal["seq"]})
+    assert list(failed(judge_episode("system", data))) == ["core-measurements"]
+
+
+def test_a_system_terminal_with_a_score_fails_terminal_no_score_only():
+    data = evidence("system")
+    last = json.loads(data["records"]["system"][-1])
+    last["payload"]["score"] = None
+    data["records"]["system"][-1] = json.dumps(last)
+    assert list(failed(judge_episode("system", data))) == ["terminal-no-score"]
 
 
 def test_an_undeclared_measurement_fails_measurement_declared_only():
@@ -336,8 +361,11 @@ def test_the_example_environment_is_graded_by_the_terminal_after_the_one_before_
     # The example stream: a terminal at seq 4 after the graded request, the grade at seq 5.
     data = evidence("environment")
     assert data["grade"] == {"requested": True, "terminal_seq_before": 4}
-    seqs = [json.loads(line)["seq"] for line in data["records"]["environment"]
-            if '"event": "terminal"' in line]
+    seqs = [
+        json.loads(line)["seq"]
+        for line in data["records"]["environment"]
+        if '"event": "terminal"' in line
+    ]
     assert seqs == [4, 5]
     assert failed(judge_episode("environment", data)) == {}
 
@@ -448,7 +476,7 @@ def test_the_command_prints_ok_for_every_check_of_the_example_and_exits_0(capsys
     assert main(["judge", "environment", str(path)]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[:-1] == [f"ok {name}" for name in CATALOG_CHECKS + ENVIRONMENT_CHECKS]
-    assert lines[-1] == "judge environment: 19 of 19 checks passed"
+    assert lines[-1] == "judge environment: 18 of 18 checks passed"
 
 
 def test_the_command_prints_each_failure_and_exits_1(tmp_path, capsys):
@@ -461,7 +489,7 @@ def test_the_command_prints_each_failure_and_exits_1(tmp_path, capsys):
     out = capsys.readouterr().out
     assert "FAIL submit-call: the submit call replied no reply, not 201" in out
     assert "FAIL receipt-valid: not reached: the submit call failed" in out
-    assert out.splitlines()[-1] == "judge system: 16 of 19 checks passed"
+    assert out.splitlines()[-1] == "judge system: 17 of 19 checks passed"
 
 
 def test_the_command_refuses_a_document_that_does_not_validate_with_exit_2(tmp_path, capsys):

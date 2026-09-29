@@ -59,12 +59,18 @@ def test_the_command_writes_both_and_prints_their_paths(tmp_path, capsys):
     assert (tmp_path / "stubs" / "stub-environment" / "Dockerfile").is_file()
 
 
-def test_the_start_script_reads_the_system_variables_and_not_the_old_names(tmp_path):
+def test_the_start_script_reads_the_two_system_variables_and_no_harness_name(tmp_path):
     text = (write_stub_checkouts(tmp_path)["stub-system"] / "start.sh").read_text("utf-8")
-    assert "SYSTEM_CONFIG" in text
-    assert "SYSTEM_COMMIT" in text
-    assert "TELOS_CONFIG" not in text
-    assert "TELOS_COMMIT" not in text
+    assert "SYSTEM_CONFIG" in text and "ENVIRONMENT_URL" in text
+    for name in ("ARM_KEY", "SYSTEM_COMMIT", "TELEMETRY_DIR", "TELOS_CONFIG", "TELOS_COMMIT"):
+        assert name not in text
+
+
+def test_the_start_script_starts_each_stub_with_a_clear_environment(tmp_path):
+    text = (write_stub_checkouts(tmp_path)["stub-system"] / "start.sh").read_text("utf-8")
+    starts = [line for line in text.splitlines() if "python -m telos_contracts.stubs" in line]
+    assert len(starts) == 2
+    assert text.count("env -i ") == 2
 
 
 def test_each_dockerfile_creates_the_user_agent_with_the_home_of_the_contract(tmp_path):

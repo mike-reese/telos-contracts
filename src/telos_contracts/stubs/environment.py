@@ -1,11 +1,10 @@
-"""The environment stub: `catalog`, one page at `/`, and the record file.
+"""The environment stub: `catalog`, one page at `/`, and its records on stdout.
 
 The startup script of the image gives it the flags. It serves one port. It has no `/control`
 route. Through the library `Telemetry` it writes `ready` after the bind, one `request` record
 per request, the `progress` measurement its catalog declares, and a `terminal` after each
 request of the agent, one on the grade signal (`SIGUSR1`), and one at stop (`SIGTERM`). Failure
-modes: `--mode keep-example-key` keys every record with the example key; `--mode no-ready`
-writes no `ready` record.
+mode: `--mode no-ready` writes no `ready` record.
 """
 
 import argparse
@@ -20,13 +19,11 @@ from telos_contracts.stubs import JsonHandler, example
 
 parser = argparse.ArgumentParser()
 parser.add_argument("action", nargs="?", choices=["catalog", "serve"], default="serve")
-parser.add_argument("--arm-key", help="the key of every record")
 parser.add_argument("--config", help="the environment configuration, as JSON")
-parser.add_argument("--telemetry-dir")
 parser.add_argument("--host", default="0.0.0.0")
 parser.add_argument("--port", type=int, default=8000)
 parser.add_argument("--log", help="each request goes here, one JSON line")
-parser.add_argument("--mode", choices=["ok", "keep-example-key", "no-ready"], default="ok")
+parser.add_argument("--mode", choices=["ok", "no-ready"], default="ok")
 args = parser.parse_args()
 state = {"agent_requests": 0}
 lock = threading.Lock()
@@ -98,12 +95,10 @@ def stop(signum: int, frame: object) -> None:
 if args.action == "catalog":
     print(example("catalogs", "environment.json").read_text(encoding="utf-8"), end="")
 else:
-    for flag in ("arm_key", "config", "telemetry_dir"):
-        if getattr(args, flag) is None:
-            parser.error(f"--{flag.replace('_', '-')} is required")
+    if args.config is None:
+        parser.error("--config is required")
     json.loads(args.config)  # the configuration is opaque, but it is JSON
-    key = "run-001-control" if args.mode == "keep-example-key" else args.arm_key
-    telemetry = Telemetry(args.telemetry_dir, key)
+    telemetry = Telemetry()
     signal.signal(signal.SIGUSR1, grade)
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)

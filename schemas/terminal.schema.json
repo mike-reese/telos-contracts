@@ -24,7 +24,7 @@
         "number",
         "null"
       ],
-      "description": "The score. The environment gives it. The system gives null."
+      "description": "The score. The environment gives it, a number or null. The system's terminal has no `score` field: the score is never the system's."
     },
     "detail": {
       "description": "Open JSON. Any JSON: for example the stop reason, or the answer key."
@@ -33,7 +33,6 @@
   "required": [
     "status",
     "completed",
-    "score",
     "detail"
   ],
   "additionalProperties": false

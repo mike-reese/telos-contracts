@@ -30,19 +30,17 @@ In an experiment the environment reaches the internet, and so its model provider
 arm. The grade is included: the namespace outlives the stop of the system. An environment that
 grades with a model makes its call on the grade signal, with the logins above and this network.
 
-## The three variables
+## The variable
 
-The startup script reads them once. The process reads none.
+The startup script reads it once. The process reads none.
 
 | Variable | Value |
 | --- | --- |
-| `ARM_KEY` | The arm key, `<run_id>-<arm>`. The key of every record. |
 | `ENV_CONFIG` | Opaque JSON from the catalog: the variant, the seed, the difficulty, and `controls`, the value chosen for each control the catalog declares, `{}` when it declares none. |
-| `TELEMETRY_DIR` | The directory of the records file, mounted by the harness. |
 
-The startup script starts the process as an unprivileged user with `--arm-key`, `--config`,
-`--telemetry-dir`, and `--port 8000` as flags. `docker run <image> catalog` runs the catalog
-command instead. The puzzle starts at process start from `ENV_CONFIG`.
+The startup script starts the process as an unprivileged user, with a clear environment
+(`env -i`), and with `--config` and `--port 8000` as flags. `docker run <image> catalog` runs the
+catalog command instead. The puzzle starts at process start from `ENV_CONFIG`.
 
 ## The one listener and the ready record
 
@@ -51,7 +49,7 @@ exists: `GET /control/` replies 404. Every request the listener receives is a re
 agent, and the environment records every one; there is no route it answers silently. Any
 address the environment can reach, the agent inside the system can reach, so the environment
 has no second port and no control call. The harness never calls the environment. It reads the
-records file.
+environment's stdout.
 
 Once the listener is bound, and before it serves its first request, the process writes one
 `ready` record through the library, `telemetry.ready()`, as the first record of its stream.
@@ -74,9 +72,9 @@ declares none writes `"controls": {}`; the harness then hands it `"controls": {}
 whose judge is an agent declares the judge's agent tool and model here, so that one agent can
 do the task and another can grade it; the choice is the same in every arm.
 
-## The records file, the measurements, and the terminal
+## The records, the measurements, and the terminal
 
-The process writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`:
+The process writes its records to stdout through the library, and nothing else to stdout:
 
 - `ready`, first and once, after the bind.
 - At least one record per request of the agent, as it happens, with an event name of its own
@@ -108,7 +106,7 @@ process handles both signals in the standard library, in the process, with no th
 
 ```python
 signal.signal(signal.SIGUSR1, grade)  # writes the terminal and returns
-signal.signal(signal.SIGTERM, stop)   # writes the terminal and exits
+signal.signal(signal.SIGTERM, stop)  # writes the terminal and exits
 ```
 
 The harness sends the signal to the container's process (`docker kill --signal=USR1`), so the

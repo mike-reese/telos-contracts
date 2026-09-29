@@ -1,8 +1,8 @@
 """The environment stub as a process: the grade signal. No Docker.
 
 The stub is started with `python -m` as the startup script of its image starts it, on a free
-port, with a temporary telemetry directory. The test sends it `SIGUSR1` as the harness does with
-`docker kill --signal=USR1`, and reads its record file as the harness does.
+port. The test sends it `SIGUSR1` as the harness does with `docker kill --signal=USR1`, and reads
+its stdout line by line as the harness does.
 """
 
 from __future__ import annotations
@@ -12,9 +12,9 @@ import signal
 import socket
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
-from pathlib import Path
 
 import pytest
 
@@ -25,10 +25,20 @@ def free_port() -> int:
         return sock.getsockname()[1]
 
 
-def records_of(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text("utf-8").splitlines() if line]
+class Stdout:
+    """The stub's stdout, read on a thread as it comes: one record per line."""
+
+    def __init__(self, pipe) -> None:
+        self.lines: list[str] = []
+        self.thread = threading.Thread(target=self._read, args=(pipe,), daemon=True)
+        self.thread.start()
+
+    def _read(self, pipe) -> None:
+        for line in pipe:
+            self.lines.append(line.decode("utf-8"))
+
+    def records(self) -> list[dict]:
+        return [json.loads(line) for line in list(self.lines)]
 
 
 def wait_until(condition, timeout_s: float = 10.0) -> None:
@@ -39,21 +49,28 @@ def wait_until(condition, timeout_s: float = 10.0) -> None:
 
 
 @pytest.fixture
-def stub(tmp_path):
+def stub():
     port = free_port()
     process = subprocess.Popen(
         [
-            sys.executable, "-m", "telos_contracts.stubs.environment", "serve",
-            "--arm-key", "run-007-control", "--config", "{}",
-            "--telemetry-dir", str(tmp_path), "--host", "127.0.0.1", "--port", str(port),
+            sys.executable,
+            "-m",
+            "telos_contracts.stubs.environment",
+            "serve",
+            "--config",
+            "{}",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            str(port),
         ],  # fmt: skip
-        stdout=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL,
     )
-    file = tmp_path / "records.jsonl"
+    stdout = Stdout(process.stdout)
     try:
-        wait_until(lambda: any(r["event"] == "ready" for r in records_of(file)))
-        yield process, file, port
+        wait_until(lambda: any(r["event"] == "ready" for r in stdout.records()))
+        yield process, stdout, port
     finally:
         if process.poll() is None:
             process.terminate()
@@ -61,11 +78,11 @@ def stub(tmp_path):
 
 
 def test_the_stub_writes_a_terminal_on_the_grade_signal_and_still_serves_after_it(stub):
-    process, file, port = stub
-    assert [r["event"] for r in records_of(file)] == ["ready"]
+    process, stdout, port = stub
+    assert [r["event"] for r in stdout.records()] == ["ready"]
     process.send_signal(signal.SIGUSR1)
-    wait_until(lambda: any(r["event"] == "terminal" for r in records_of(file)))
-    terminal = [r for r in records_of(file) if r["event"] == "terminal"][-1]
+    wait_until(lambda: any(r["event"] == "terminal" for r in stdout.records()))
+    terminal = [r for r in stdout.records() if r["event"] == "terminal"][-1]
     assert terminal["payload"]["status"] == "completed"
     assert terminal["payload"]["score"] == 0.9302
     with urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=5) as reply:
@@ -74,9 +91,10 @@ def test_the_stub_writes_a_terminal_on_the_grade_signal_and_still_serves_after_i
 
 
 def test_the_stop_after_the_grade_writes_one_more_terminal_and_the_process_exits_0(stub):
-    process, file, port = stub
+    process, stdout, port = stub
     process.send_signal(signal.SIGUSR1)
-    wait_until(lambda: any(r["event"] == "terminal" for r in records_of(file)))
+    wait_until(lambda: any(r["event"] == "terminal" for r in stdout.records()))
     process.terminate()
     assert process.wait(timeout=10) == 0
-    assert [r["event"] for r in records_of(file)] == ["ready", "terminal", "terminal"]
+    stdout.thread.join(timeout=10)
+    assert [r["event"] for r in stdout.records()] == ["ready", "terminal", "terminal"]

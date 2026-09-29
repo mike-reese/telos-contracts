@@ -9,6 +9,7 @@ from jsonschema import Draft202012Validator, ValidationError
 
 from telos_contracts import (
     CONTRACT_VERSION,
+    CORE_MEASUREMENTS,
     SCHEMA_NAMES,
     configuration_hash,
     load_schema,
@@ -144,10 +145,20 @@ def test_the_system_writes_one_terminal_and_the_environment_one_per_grade_and_on
     assert [r["event"] for r in read_records("environment")].count("terminal") == 2
 
 
-def test_the_environment_terminal_carries_the_score_and_the_system_terminal_does_not():
+def test_the_environment_terminal_carries_the_score():
     assert payloads("environment", "terminal")[-1]["score"] == 0.9302
     assert payloads("environment", "terminal")[-1]["completed"] is True
-    assert payloads("system", "terminal")[-1]["score"] is None
+
+
+def test_the_system_terminal_has_no_score_field():
+    assert "score" not in payloads("system", "terminal")[-1]
+
+
+def test_the_system_example_writes_each_core_measurement_before_its_terminal():
+    events = read_records("system")
+    first_terminal = next(i for i, r in enumerate(events) if r["event"] == "terminal")
+    names = {r["payload"]["name"] for r in events[:first_terminal] if r["event"] == "measurement"}
+    assert set(CORE_MEASUREMENTS) <= names
 
 
 def test_the_example_progress_measurement_reaches_one_of_one():
@@ -171,11 +182,13 @@ def test_each_message_inside_the_system_records_validates(name):
         validate(name, message)
 
 
-def test_example_arm_has_one_key():
-    key = read_json("submission.json")["key"]
-    assert read_json("receipt.json")["key"] == key
-    for writer in WRITERS:
-        assert {record["key"] for record in read_records(writer)} == {key}
+def test_no_example_message_carries_a_key():
+    assert "key" not in read_json("submission.json")
+    assert "key" not in read_json("receipt.json")
+    assert all("key" not in record for writer in WRITERS for record in read_records(writer))
+
+
+def test_the_example_model_id_is_the_model_id_control():
     configuration = read_json("configuration.json")
     assert configuration["model"]["id"] == configuration["controls"]["model_id"]
 
@@ -200,7 +213,7 @@ def _put(path: list, value):
 
 # One invalid example for each schema: (the change, the keyword that must fail).
 INVALID = {
-    "submission": (_remove(["key"]), "required"),
+    "submission": (_remove(["task"]), "required"),
     "submission_receipt": (_put(["submission_id"], ""), "minLength"),
     "configuration": (_remove(["slots", "interpret", "params"]), "required"),
     "work_order": (_put(["confidence"], 1.5), "maximum"),
@@ -261,6 +274,13 @@ def test_a_terminal_record_needs_the_terminal_payload():
     record = {**read_records("system")[0], "event": "terminal", "payload": {"status": "done"}}
     with pytest.raises(ValidationError):
         validate("record", record)
+
+
+def test_a_record_with_a_key_fails():
+    record = {**read_records("system")[0], "key": "run-001-control"}
+    with pytest.raises(ValidationError) as error:
+        validate("record", record)
+    assert error.value.validator == "additionalProperties"
 
 
 def test_terminal_completed_and_score_can_be_null():

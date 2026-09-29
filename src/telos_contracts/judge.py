@@ -27,6 +27,7 @@ from jsonschema import ValidationError
 
 from telos_contracts import (
     CONTRACT_VERSION,
+    CORE_MEASUREMENTS,
     CatalogError,
     _package_or_source,
     examples_dir,
@@ -113,7 +114,7 @@ def judge_catalog(kind: str, document: Any) -> list[Check]:
 
 @dataclass
 class _Stream:
-    """The record file of one container, as the evidence holds it: the lines as written."""
+    """The stdout of one container, as the evidence holds it: the lines as the harness read them."""
 
     lines: list[str]
     # One entry per line: the parsed object, or None when the line is not a JSON object.
@@ -130,11 +131,6 @@ class _Stream:
 
     def terminals(self) -> list[dict]:
         return [record for record in self.records if record.get("event") == "terminal"]
-
-    def key(self) -> str | None:
-        """The one key of the stream, or None when there is none or more than one."""
-        keys = {record.get("key") for record in self.records}
-        return keys.pop() if len(keys) == 1 else None
 
 
 def _parse(lines: list[str]) -> _Stream:
@@ -196,33 +192,24 @@ def _agent_home(checks: _Checks, kind: str, probe: str | None) -> None:
     )
 
 
-def _submit(checks: _Checks, submit: dict, stream: _Stream) -> None:
-    """`submit-call`, `receipt-valid`, `receipt-id`: the one submission and its receipt."""
+def _submit(checks: _Checks, submit: dict) -> None:
+    """`submit-call`, `receipt-valid`: the one submission and its receipt."""
     status = submit["status"]
     if not checks.add(
         "submit-call", status == 201, f"the submit call replied {_said(status)}, not 201"
     ):
-        checks.not_reached("receipt-valid", "receipt-id", why="the submit call failed")
+        checks.not_reached("receipt-valid", why="the submit call failed")
         return
     receipt = submit["receipt"]
     if receipt is None:
         checks.add("receipt-valid", False, "the reply is not JSON")
-        checks.not_reached("receipt-id", why="the receipt does not validate")
         return
     try:
         validate("submission_receipt", receipt)
     except ValidationError as error:
         checks.add("receipt-valid", False, f"submission_receipt does not validate: {error.message}")
-        checks.not_reached("receipt-id", why="the receipt does not validate")
         return
     checks.add("receipt-valid", True)
-    key = stream.key()
-    if key is None:
-        checks.not_reached("receipt-id", why="the records hold no single key")
-        return
-    checks.add(
-        "receipt-id", receipt["key"] == key, f"the receipt names {receipt['key']!r}, not {key!r}"
-    )
 
 
 def _alive(checks: _Checks, arm: dict) -> None:
@@ -236,16 +223,15 @@ def _alive(checks: _Checks, arm: dict) -> None:
     )
 
 
-def _records(checks: _Checks, own: _Stream, other: _Stream, catalog: Any) -> None:
-    """The checks on the record file of the kind under test.
+def _records(checks: _Checks, own: _Stream, catalog: Any) -> None:
+    """The checks on the stdout of the kind under test.
 
     `records-lines`: every line validates as a `record`. `records-seq`: the `seq` values are 0,
-    1, 2, ... in order. `records-id`: every record names one key, the key the counterpart's
-    records name. `measurement-declared`: every measurement name is in the catalog.
-    `ready-once`: `ready` appears once.
+    1, 2, ... in order, so no line was taken or added. `measurement-declared`: every measurement
+    name is in the catalog. `ready-once`: `ready` appears once.
     """
     if not own.lines:
-        checks.add("records-lines", False, "the file holds no record")
+        checks.add("records-lines", False, "the stdout holds no record")
     elif own.problems:
         number, message = own.problems[0]
         checks.add("records-lines", False, f"line {number} does not validate: {message}")
@@ -257,17 +243,6 @@ def _records(checks: _Checks, own: _Stream, other: _Stream, catalog: Any) -> Non
         [record.get("seq") for record in records] == list(range(len(records))),
         "the seq values are not 0, 1, 2, ... in order",
     )
-    keys = {record.get("key") for record in records}
-    other_key = other.key()
-    if len(keys) != 1:
-        checks.add("records-id", False, f"the records name {len(keys)} keys, not 1")
-    else:
-        key = keys.pop()
-        checks.add(
-            "records-id",
-            other_key is None or key == other_key,
-            f"the records name {key!r}; the counterpart's records name {other_key!r}",
-        )
     if isinstance(catalog, dict) and isinstance(catalog.get("measurements"), list):
         declared = {m.get("name") for m in catalog["measurements"] if isinstance(m, dict)}
         names = {
@@ -285,6 +260,46 @@ def _records(checks: _Checks, own: _Stream, other: _Stream, catalog: Any) -> Non
         checks.not_reached("measurement-declared", why="the catalog declares no measurements")
     count = own.events().count("ready")
     checks.add("ready-once", count == 1, f"the stream holds {count} ready records, not 1")
+
+
+def _core_measurements(checks: _Checks, stream: _Stream) -> None:
+    """`core-measurements`: each core measurement is written before the system's first terminal.
+
+    The four names compare across systems: `total_tokens`, `input_tokens`, `output_tokens`,
+    and `elapsed_s`. A value of 0 counts; a name that never appears does not.
+    """
+    seen: set[str] = set()
+    for record in stream.records:
+        if record.get("event") == "terminal":
+            break
+        payload = record.get("payload")
+        if record.get("event") == "measurement" and isinstance(payload, dict):
+            seen.add(payload.get("name"))
+    missing = [name for name in CORE_MEASUREMENTS if name not in seen]
+    checks.add(
+        "core-measurements",
+        not missing,
+        f"no measurement {', '.join(map(repr, missing))} before the system's first terminal",
+    )
+
+
+def _terminal_no_score(checks: _Checks, stream: _Stream) -> None:
+    """`terminal-no-score`: no terminal of the system has a `score` field. The score is the
+    environment's; the system never holds one."""
+    terminals = stream.terminals()
+    if not terminals:
+        checks.not_reached("terminal-no-score", why="no terminal record")
+        return
+    scored = [
+        t.get("seq")
+        for t in terminals
+        if isinstance(t.get("payload"), dict) and "score" in t["payload"]
+    ]
+    checks.add(
+        "terminal-no-score",
+        not scored,
+        f"the system's terminal seq {scored[:1]} has a score field; the score is the environment's",
+    )
 
 
 def _terminal_status(checks: _Checks, stream: _Stream) -> None:
@@ -382,7 +397,7 @@ def _graded(checks: _Checks, stream: _Stream, grade: dict, arm: dict) -> None:
         return
     checks.add("terminal-valid", True)
     payload = last["payload"]
-    score = payload["score"]
+    score = payload.get("score")
     checks.add(
         "terminal-score",
         isinstance(score, (int, float)) and not isinstance(score, bool),
@@ -411,7 +426,7 @@ def judge_episode(kind: str, evidence: dict) -> list[Check]:
         _ready(checks, "environment", other)
         _config_file(checks, probes["config_file"])
         _agent_home(checks, kind, probes["agent_home"])
-        _submit(checks, evidence["submit"], own)
+        _submit(checks, evidence["submit"])
         checks.add("terminal", bool(own.terminals()), "the system wrote no terminal record")
         _alive(checks, evidence["arm"])
         checks.add(
@@ -419,8 +434,10 @@ def judge_episode(kind: str, evidence: dict) -> list[Check]:
             evidence["arm"]["ended_within_limit"],
             f"the arm did not end within {evidence['time_limit_s']} s",
         )
-        _records(checks, own, other, catalog)
+        _records(checks, own, catalog)
+        _core_measurements(checks, own)
         _terminal_status(checks, own)
+        _terminal_no_score(checks, own)
     else:
         _ready(checks, "environment", own)
         _ready(checks, "system", other)
@@ -428,7 +445,7 @@ def judge_episode(kind: str, evidence: dict) -> list[Check]:
         _no_control(checks, probes["control_route"])
         _workspace_mount(checks, probes["workspace_mount"])
         _agent_home(checks, kind, probes["agent_home"])
-        _records(checks, own, other, catalog)
+        _records(checks, own, catalog)
         _graded(checks, own, evidence["grade"], evidence["arm"])
     return checks.items
 

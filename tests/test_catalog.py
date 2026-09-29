@@ -6,7 +6,13 @@ import json
 import pytest
 from jsonschema import ValidationError
 
-from telos_contracts import CatalogError, examples_dir, validate, validate_catalog
+from telos_contracts import (
+    CORE_MEASUREMENTS,
+    CatalogError,
+    examples_dir,
+    validate,
+    validate_catalog,
+)
 
 
 def system() -> dict:
@@ -139,9 +145,31 @@ def test_two_slots_of_one_name_fail():
         validate_catalog(catalog)
 
 
-def test_the_example_catalogs_declare_one_measurement_each():
-    assert [m["role"] for m in system()["measurements"]] == ["cost"]
+def test_the_example_system_catalog_declares_the_four_core_measurements_as_cost():
+    roles = {m["name"]: m["role"] for m in system()["measurements"]}
+    assert roles == {name: "cost" for name in CORE_MEASUREMENTS}
+
+
+def test_the_example_environment_catalog_declares_one_progress_measurement():
     assert [m["role"] for m in environment()["measurements"]] == ["progress"]
+
+
+def test_a_system_catalog_without_a_core_measurement_fails():
+    catalog = system()
+    catalog["measurements"] = [m for m in catalog["measurements"] if m["name"] != "elapsed_s"]
+    with pytest.raises(CatalogError, match="elapsed_s"):
+        validate_catalog(catalog)
+
+
+def test_a_core_measurement_with_another_role_fails():
+    catalog = system()
+    catalog["measurements"][0]["role"] = "count"
+    with pytest.raises(CatalogError, match="role cost"):
+        validate_catalog(catalog)
+
+
+def test_an_environment_catalog_needs_no_core_measurement():
+    assert validate_catalog(environment()) == "environment_catalog"
 
 
 def test_a_catalog_with_no_measurements_list_fails():

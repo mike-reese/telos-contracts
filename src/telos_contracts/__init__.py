@@ -13,6 +13,7 @@ from referencing import Registry, Resource
 
 __all__ = [
     "CONTRACT_VERSION",
+    "CORE_MEASUREMENTS",
     "SCHEMA_NAMES",
     "CatalogError",
     "Telemetry",
@@ -24,7 +25,11 @@ __all__ = [
     "validate_catalog",
 ]
 
-CONTRACT_VERSION = "0.13.0"
+CONTRACT_VERSION = "0.14.0"
+
+# The measurements every system declares, with the role `cost`, and writes at least once before
+# its first terminal. A system names any others it likes; these four compare across systems.
+CORE_MEASUREMENTS = ("total_tokens", "input_tokens", "output_tokens", "elapsed_s")
 
 SCHEMA_NAMES = (
     "submission",
@@ -124,6 +129,12 @@ def validate_catalog(data: Any) -> str:
         return "environment_catalog"
     validate("system_catalog", data)
     _no_duplicate(measurement_names(data), "measurements", "measurements")
+    roles = {m["name"]: m["role"] for m in data["measurements"]}
+    for name in CORE_MEASUREMENTS:
+        if roles.get(name) != "cost":
+            raise CatalogError(
+                f"measurements: the core measurement {name!r} is not declared with the role cost"
+            )
     _no_duplicate([slot["name"] for slot in data["slots"]], "slots", "slots")
     for slot in data["slots"]:
         where = f"slot {slot['name']!r}"

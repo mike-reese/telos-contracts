@@ -1,5 +1,5 @@
 {
-  "contract_version": "0.13.0",
+  "contract_version": "0.14.0",
   "system_name": "example-system",
   "system_version": "0.0.0-example",
   "slots": [
@@ -149,8 +149,23 @@
   },
   "measurements": [
     {
-      "name": "tokens",
-      "description": "The model tokens the arm has spent so far, input and output together.",
+      "name": "total_tokens",
+      "description": "The model tokens spent so far, input and output together.",
+      "role": "cost"
+    },
+    {
+      "name": "input_tokens",
+      "description": "The model input tokens spent so far.",
+      "role": "cost"
+    },
+    {
+      "name": "output_tokens",
+      "description": "The model output tokens spent so far.",
+      "role": "cost"
+    },
+    {
+      "name": "elapsed_s",
+      "description": "Seconds from the submission to now.",
       "role": "cost"
     }
   ]

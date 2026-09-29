@@ -1,4 +1,4 @@
-# Telos contracts — version 0.13.0
+# Telos contracts — version 0.14.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -9,48 +9,53 @@ client library `Telemetry` in the package `telos_contracts`.
 This page says what the contract is under briefs B16 (`telos-program/briefs/B16-measurement-flow.md`),
 B17 (`briefs/B17-readiness-record.md`), B19 (`briefs/B19-event-wait.md`), B20.1
 (`briefs/B20.1-contracts-buildable.md`), B21.1 (`briefs/B21.1-contracts-inputs.md`), B24
-(`briefs/B24-grade-phase.md`), B24.1 (`briefs/B24.1-workspace-mount.md`), and B24.2
-(`briefs/B24.2-environment-controls.md`). Every record a container writes has one envelope. The harness
+(`briefs/B24-grade-phase.md`), B24.1 (`briefs/B24.1-workspace-mount.md`), B24.2
+(`briefs/B24.2-environment-controls.md`), and B26 (`briefs/B26-one-way-telemetry.md`). A container
+writes its records to its stdout, one envelope per line, and never learns where they go: the
+harness reads the stream, keeps the lines, and alone knows the run, the stage, the arm, and the
+commit. No arm name, run key, commit, or telemetry directory enters a container. The harness
 stores the payload as is and acts on three reserved records: the ready record, the measurement,
 and the terminal. The system's terminal is the end of its work; the environment's terminal after
 the grade signal is the grade. The harness builds each image and is the one driver of the
 conformance episode; this package is the judge. No name in the contract belongs to one system:
-the variables are `SYSTEM_COMMIT` and `SYSTEM_CONFIG`, the configuration file is
-`/etc/system/config.json`, and the user that runs the agent tool has the home `/home/agent`,
-where the harness copies the login files of its computer before start. The harness mounts the
-system's workspace into the environment container at `/workspace`, read-only, in every arm.
-An environment declares its own controls in its catalog, chosen once per experiment.
-This is the tag `v0.13.0`.
+the system's variables are `SYSTEM_CONFIG` and `ENVIRONMENT_URL`, the configuration file is
+`/etc/system/config.json`, the system's data directory is `/var/lib/system`, and the user that
+runs the agent tool has the home `/home/agent`, where the harness copies the login files of its
+computer before start. The harness mounts the system's workspace into the environment container
+at `/workspace`, read-only, in every arm. An environment declares its own controls in its
+catalog, chosen once per experiment. This is the tag `v0.14.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
-| `submission` | harness → system | The body of the submit call: `task`, the declarative prompt, and `key`, the arm key. |
+| `submission` | harness → system | The body of the submit call: `task`, the declarative prompt. |
 | `configuration` | harness → system | The configuration file of the system container, written from `SYSTEM_CONFIG` at start: the slots, the controls, `start_state`, and `limits`. The harness hashes it. |
-| `submission_receipt` | system → harness | The reply to the submit call. |
+| `submission_receipt` | system → harness | The reply to the submit call: the system's own `submission_id`. |
 | `work_order` | system → agent | The message from the system to its inner-loop agent. A system may put it in a payload. |
 | `work_result` | agent → system | The message from the agent to the system. A system may put it in a payload. |
-| `record` | container → harness | One line of `records.jsonl` in the telemetry directory of the container: the envelope. |
+| `record` | container → harness | One line of the container's stdout: the envelope. |
 | `measurement` | container → harness | The payload of a record whose event is `measurement`: a name and a number. |
 | `terminal` | container → harness | The payload of a record whose event is `terminal`: the final word of the container. |
 | `system_catalog` | system → harness | The output of `<image> catalog` of a system. The slots, the forms, the params, the controls, the measurements. |
 | `environment_catalog` | environment → harness | The output of `<image> catalog` of an environment. The variants, the difficulty params, the controls, the measurements. |
-| `conformance_evidence` | harness → judge | What one conformance episode produced: the catalog, the arm's ending, the submission and its receipt, every record line of both containers, the four probes. `judge_episode` reads only this. |
+| `conformance_evidence` | harness → judge | What one conformance episode produced: the catalog, the arm's ending, the submission and its receipt, every stdout line of both containers, the four probes. `judge_episode` reads only this. |
 
 The system never receives a count of attempts, a budget, or a rule about attempts. Attempts are the
 environment's own telemetry, in its records only. `limits` holds `confidence_threshold`,
 `time_limit_s`, and `spending_limit_usd`.
 
-## The record file
+## The records
 
-Every container writes one file, `<TELEMETRY_DIR>/records.jsonl`: one JSON object per line,
-appended as the record happens, flushed at once. Each line is a `record`. The harness reads the
-file as it grows and stores every line the moment it is written, also after a crash.
+Every container writes its records to its stdout: one JSON object per line, written as the record
+happens, flushed at once. Each line is a `record`. Nothing else goes to stdout; diagnostics go to
+stderr. The container does not know where the lines go. The harness reads each container's stdout
+as it grows (`docker logs --follow`), keeps every line in the arm's artifact root the moment it
+arrives, also after a crash, and files it under the run, the stage, the arm, and the writer. No
+line carries any of those.
 
 | Field | Meaning |
 | --- | --- |
 | `contract_version` | The version of the set. |
-| `key` | The arm key the harness handed in, from the variable `ARM_KEY`. |
-| `seq` | 0, 1, 2, ... in order, one sequence per container. |
+| `seq` | 0, 1, 2, ... in order, one sequence per container. A gap means a line was taken from the stream, a repeat that one was added: both are failures of the arm. |
 | `time` | UTC, RFC 3339, `Z`. |
 | `event` | A name the repository chose. Three names are reserved: `ready`, `measurement`, and `terminal`. |
 | `payload` | Open JSON. The harness stores it as is. For the three reserved names, the payload has a fixed shape. |
@@ -68,8 +73,9 @@ when one exists ("2 of 7"). The harness stores it; it does not know what the nam
 **A terminal** is a record with `event` `terminal` and the payload `{status, completed, score,
 detail}`: `status` one of `completed`, `stopped`, `failed`; `completed` a boolean or null; `score`
 a number or null; `detail` open JSON. A container may write `terminal` more than once; the last
-one is its final word. The system writes one when its loop ends, with `score` null; that record
-is the end of the system's work, and the harness asks the system nothing after the submission.
+one is its final word. The system writes one when its loop ends, with no `score` field: the score
+is never the system's. That record is the end of the system's work, and the harness asks the
+system nothing after the submission.
 The environment writes one on the grade signal, the grade of the arm; one after each graded
 request if it grades as it goes; and one at stop, which says what it knew if the grade was cut
 short. `status`, `completed`, and `score` are the only fields inside any payload that the harness
@@ -87,27 +93,37 @@ Both catalogs have `measurements`: a list, possibly empty, of `{name, descriptio
 | `cost` | A resource spent, for example tokens. | A table of value by `seq`. |
 
 Every `name` in a measurement record must be declared in the catalog of the image that wrote it;
-the judge checks this (`measurement-declared`). Adding a role is a contracts change. Adding a name is a change in one
-repository only.
+the judge checks this (`measurement-declared`), and the harness fails an arm whose stream names an
+undeclared one. Adding a role is a contracts change. Adding a name is a change in one repository
+only.
+
+**The core measurements.** Every system declares four measurements with the role `cost` and
+writes each at least once before its first terminal: `total_tokens` (every model token, input and
+output), `input_tokens`, `output_tokens`, and `elapsed_s` (seconds from the submission). They
+compare across systems; a system names any others it likes. `CORE_MEASUREMENTS` holds the four;
+`validate_catalog` refuses a system catalog without them, and the judge checks that they are
+written (`core-measurements`). An environment has no core measurement.
 
 ## The client library
 
 `telos_contracts.telemetry.Telemetry`, exported from the package. One instance per container.
 
 ```
-Telemetry(telemetry_dir, key)
+Telemetry()
   .ready()                                                     -> the record it wrote
   .emit(event, payload)                                        -> the record it wrote
   .measure(name, value, of=None)                               -> the record it wrote
-  .terminal(status, completed=None, score=None, detail=None)   -> the record it wrote
+  .terminal(status, completed=None, score=<none>, detail=None) -> the record it wrote
 ```
 
 It holds the sequence, stamps the time, validates each record against `record` and the reserved
 payload schemas before it writes, and raises in the repository's process on a bad call, so a fault
 shows where it is made: `ValueError` for a reserved name through `emit` or for `ready` after any
-other record, `jsonschema.ValidationError` for a bad payload. It appends one line and flushes. One lock; safe
-from threads. A repository that writes the shape by hand is still mountable: the judge reads the
-file, not the library.
+other record, `jsonschema.ValidationError` for a bad payload. It writes one line to stdout and
+flushes. One lock; safe from threads. An environment passes `score`; a system passes none, and its
+terminal has no `score` field. `Telemetry(stream)` writes to another text stream, for a test that
+runs a server in its own process. A repository that writes the shape by hand is still mountable:
+the judge reads the lines, not the library.
 
 ## Entry points
 
@@ -116,15 +132,14 @@ packages the context for its agent. The agent acts on the environment as it choo
 sends no request to the environment.
 
 Each system is an image. For each arm the harness launches one container of each. A startup script
-in the container runs once, reads the variables, configures the system, and starts it. The system
-itself reads no variable. Both containers of an arm get the same key, `ARM_KEY`, whose value is
-`<run_id>-<arm>`. The submission `key` equals it.
+in the container runs once, reads the variables, configures the system, and starts it with a clear
+environment (`env -i`): the process reads no variable, and nothing it starts inherits one. The
+harness alone names the run, the stage, and the arm; no container gets a key.
 
-**The system container.** Its startup script reads `ARM_KEY`, `SYSTEM_COMMIT`, `SYSTEM_CONFIG`
-(the configuration as JSON), `TELEMETRY_DIR`, and `ENVIRONMENT_URL` (`http://localhost:8000`). The
-script writes `SYSTEM_CONFIG` to `/etc/system/config.json`, read-only, owned by root, and starts
-the system as an unprivileged user with the file, the key, and the directories as flags. The
-system reads the file once, at start. The front listens on `localhost:8090` inside the container.
+**The system container.** Its startup script reads `SYSTEM_CONFIG` (the configuration as JSON)
+and `ENVIRONMENT_URL` (`http://localhost:8000`). The script writes `SYSTEM_CONFIG` to
+`/etc/system/config.json`, read-only, owned by root, and starts the system as an unprivileged user
+with the file and the directories as flags. The system reads the file once, at start. The front listens on `localhost:8090` inside the container.
 Once the front is bound, and before it serves its first request, the system writes `ready` as the
 first record of its stream; the harness waits for that record. The image declares no probe.
 `docker run <image> catalog` prints the catalog. The user that runs the agent tool has the home
@@ -134,11 +149,14 @@ the two logins and their paths is on the system page, `docs/joining-the-harness/
 It records their names, never their content; there is no API key and no key variable. In the
 conformance episode it copies nothing. The image holds no credential and no git remote.
 
-- The system writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`:
-  `ready` first, then its own events, its measurements, and one `terminal` when its loop ends.
-- The system gives `/workspace` to the inner-loop agent, one subdirectory `NNNN` per work order, and
-  writes nothing else there. The harness reads it at the end and never changes it. What the
-  system writes there is what an environment that grades code reads.
+- The system writes its records to stdout through the library: `ready` first, then its own
+  events, its measurements (the four core ones among them), and one `terminal` when its loop ends.
+- The system gives `/workspace` to its inner loop as one working area. The harness reads it at
+  the end and never changes it. What the system writes there is what an environment that grades
+  code reads.
+- The system keeps its own state, its memory, under `/var/lib/system`, the data directory. After
+  the harness stops the system container, it copies that directory out of the stopped container
+  into `data/` of the arm's artifact root, when it exists. The harness reads nothing in it.
 - One call, made by the harness with `docker exec` inside the container. No port is published.
   Submit: `POST /interface/submissions` with a `submission` body. Reply 201: a
   `submission_receipt`. The loop runs after the reply.
@@ -147,12 +165,12 @@ conformance episode it copies nothing. The image holds no credential and no git 
   until the harness stops it.
 - The front accepts any later prompt the same way. It refuses nothing.
 - A container that exits before its terminal, or a time limit that passes before it, is a
-  failure of the arm. The harness reads `records.jsonl` as it is.
+  failure of the arm. The harness keeps the lines as they came.
 
 **The environment container.** It shares one network namespace with the system container. It reads
-`ARM_KEY`, `ENV_CONFIG` (opaque JSON from its catalog: variant, seed, difficulty, and `controls`,
-the value chosen for each control the catalog declares, `{}` for the puzzle),
-and `TELEMETRY_DIR`. The puzzle starts at process start from `ENV_CONFIG`. The user that runs the
+`ENV_CONFIG` (opaque JSON from its catalog: variant, seed, difficulty, and `controls`, the value
+chosen for each control the catalog declares, `{}` for the puzzle). The puzzle starts at process
+start from `ENV_CONFIG`. The user that runs the
 process has the home `/home/agent`, and the harness copies the same login files into it before
 start, so that an environment that grades with an agent of its own can run it; in the conformance
 episode it copies nothing. The harness mounts the system's workspace at `/workspace`, read-only,
@@ -167,10 +185,10 @@ own user.
   capture part has no port. No probe route exists: every request the listener receives is a
   request of the agent, and the environment records every one. The image declares no probe.
   `docker run <image> catalog` prints the catalog.
-- It writes `<TELEMETRY_DIR>/records.jsonl` through the library, keyed by `ARM_KEY`: `ready`
-  first, once the listener is bound and before the first request; at least one record per
-  request, as it happens; its measurements when they change; a `terminal` whenever it has a
-  score to give, with the answer key in `detail`.
+- It writes its records to stdout through the library: `ready` first, once the listener is bound
+  and before the first request; at least one record per request, as it happens; its
+  measurements when they change; a `terminal` whenever it has a score to give, with the answer
+  key in `detail`.
 - When the system's work has ended, the harness stops the system container and sends the
   environment's process `SIGUSR1`, the grade signal. The environment grades what it has and
   writes one `terminal`: the grade, the score of the arm. It writes one even when nothing changed
@@ -251,21 +269,21 @@ Each item names the check that tests it.
    `contracts`. The build itself enforces this; there is no check name.
 1. `<image> catalog` prints one JSON object (`catalog-json`) that validates as a `system_catalog`
    under `validate_catalog` (`catalog-valid`) and is of the system kind (`catalog-kind`).
-2. Started with the five variables, the first record of `records.jsonl` in the mounted telemetry
-   directory is `ready` (`system-ready`). The counterpart's is too (`environment-ready`).
+2. Started with the two variables, the first line of its stdout is `ready` (`system-ready`). The
+   counterpart's is too (`environment-ready`).
 3. `/etc/system/config.json` is owned by root and read-only: mode 444, 440, or 400 (`config-file`).
    `/home/agent` exists: the home the harness copies the login files into (`agent-home`).
-4. `POST /interface/submissions` at `localhost:8090`, with a `submission` whose `key` is `ARM_KEY`
-   and the example configuration in `SYSTEM_CONFIG`, replies 201 (`submit-call`) with a
-   `submission_receipt` (`receipt-valid`) for the key of the records (`receipt-id`).
+4. `POST /interface/submissions` at `localhost:8090`, with a `submission` and the example
+   configuration in `SYSTEM_CONFIG`, replies 201 (`submit-call`) with a `submission_receipt`
+   (`receipt-valid`).
 5. A `terminal` record from the system appears in its stream (`terminal`); the container did not
    exit before it (`alive`); the arm ended within the time limit, 120 s by default
    (`within-limit`).
 6. Every line of the stream validates as a `record`, with the reserved payloads (`records-lines`);
-   the `seq` values are 0, 1, 2, ... in order (`records-seq`); every `key` is the one key, the key
-   of the counterpart's records (`records-id`); every `measurement` name is in the catalog
-   (`measurement-declared`); `ready` appears once (`ready-once`); the status of the last `terminal`
-   is not `failed` (`terminal-status`).
+   the `seq` values are 0, 1, 2, ... in order (`records-seq`); every `measurement` name is in the
+   catalog (`measurement-declared`); `ready` appears once (`ready-once`); each core measurement is
+   written before the first `terminal` (`core-measurements`); the status of the last `terminal`
+   is not `failed` (`terminal-status`); no `terminal` has a `score` field (`terminal-no-score`).
 
 ### Requirements for a mountable environment
 
@@ -276,18 +294,17 @@ Each item names the check that tests it.
 1. `<image> catalog` prints one JSON object (`catalog-json`) that validates as an
    `environment_catalog` under `validate_catalog` (`catalog-valid`) and is of the environment kind
    (`catalog-kind`).
-2. Started with the three variables, `ENV_CONFIG` as the first variant, seed 1, the difficulty
-   examples, and the first value of each declared control, the first record of `records.jsonl` in the mounted telemetry directory is `ready`
-   (`environment-ready`). The counterpart's is too (`system-ready`).
+2. Started with `ENV_CONFIG` as the first variant, seed 1, the difficulty examples, and the first
+   value of each declared control, the first line of its stdout is `ready` (`environment-ready`).
+   The counterpart's is too (`system-ready`).
 3. The stream holds at least one record of a request for `GET /`, a record whose payload holds
    `"method": "GET"` and `"path": "/"`; the stub system makes that request (`environment-url`).
    `GET /control/` replies 404 from inside the namespace (`no-control`). The mount at
    `/workspace` in the environment container is read-only: the first option of its line in
    `/proc/mounts` is `ro` (`workspace-read-only`). `/home/agent` exists: the home the harness
    copies the login files into (`agent-home`).
-4. Every line validates as a `record` (`records-lines`); `seq` in order (`records-seq`); one key,
-   the key of the counterpart's records (`records-id`); every measurement declared
-   (`measurement-declared`); `ready` once (`ready-once`).
+4. Every line validates as a `record` (`records-lines`); `seq` in order (`records-seq`); every
+   measurement declared (`measurement-declared`); `ready` once (`ready-once`).
 5. After the grade signal (`SIGUSR1`), a `terminal` follows: one with a `seq` greater than the
    last terminal's before the signal (`graded`), within `grade_limit_s` (`graded-within-limit`).
    The last `terminal` validates (`terminal-valid`), has a numeric `score` (`terminal-score`),
@@ -299,6 +316,24 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. The two reserved payloads carry none; their envelope does. A
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
+
+## Changes to 0.14.0 (B26)
+
+One-way telemetry. A container writes its records to stdout and nothing else; the harness reads
+the stream with `docker logs --follow`, keeps the lines in the artifact root, and files them under
+the run, the stage, the arm, and the writer. Nothing the harness owns enters a container: the
+variables `ARM_KEY`, `SYSTEM_COMMIT`, and `TELEMETRY_DIR` leave; the system gets `SYSTEM_CONFIG`
+and `ENVIRONMENT_URL`, the environment `ENV_CONFIG`; every startup script starts its process with
+`env -i`. `record` loses `key`; `submission` and `submission_receipt` lose `key`; `terminal`'s
+`score` is optional and the system's terminal has none. `conformance_evidence.records` holds the
+stdout lines. The system's data directory is `/var/lib/system`, copied out after its stop. The rule
+of one workspace subdirectory `NNNN` per work order leaves: `/workspace` is one working area for
+the inner loop. Every system declares and writes the four core measurements, `CORE_MEASUREMENTS`.
+The judge: `records-id` and `receipt-id` leave; `core-measurements` and `terminal-no-score` join
+the system kind. `Telemetry()` takes no directory and no key and writes to stdout;
+`RECORD_FILE` leaves the library. The stubs read no key and no telemetry directory; the stub
+environment's mode `keep-example-key` leaves. The examples carry no key, the system's four core
+measurements, and a system terminal with no score. An image built for 0.13.0 is not mountable.
 
 ## Changes to 0.13.0 (B24.2)
 
@@ -486,8 +521,8 @@ trace call is a reader of that file. No schema field changed. Only the version n
    name. A duplicate name would make the launch form or the observer ambiguous (0.4.0, 0.6.0).
 10. The environment contract has three variables and the system contract five. The driver of the
     episode passes each set as the contract says (0.5.0).
-11. The system judgement checks the terminal status and the key. A system whose null-form run ends
-    with a `failed` terminal is not mountable (0.4.0, 0.6.0).
+11. The system judgement checks the terminal status. A system whose null-form run ends with a
+    `failed` terminal is not mountable (0.4.0, 0.6.0; the key check left in 0.14.0).
 12. The environment judgement reads the terminal from the file. There is no outcome call (0.5.0).
     Since 0.11.0 the terminal it asks for is the one after the grade signal.
 13. `--image` of `conform` is one image name. The old `--command` form is gone with the process
@@ -509,7 +544,8 @@ trace call is a reader of that file. No schema field changed. Only the version n
 19. The two payload schemas carry no `contract_version`; the envelope carries it once (0.6.0).
 20. `Telemetry` raises `ValueError` for a reserved name through `emit` and
     `jsonschema.ValidationError` for a bad payload, the error the package's `validate` raises.
-    It opens the file for each write, so a line is on disk when the call returns (0.6.0).
+    It flushes each line, so the line is out of the process when the call returns (0.6.0; stdout
+    since 0.14.0).
 21. `conform` keys both containers with `ARM_KEY` equal to the submitted key, `conform-001`. The
     second submission uses another key and is checked for its receipt only; the records of the
     arm carry the arm key, not the key of a later prompt (0.6.0).
@@ -546,9 +582,8 @@ trace call is a reader of that file. No schema field changed. Only the version n
 31. The judge reports every check every time. A check whose input is absent is failed with
     `not reached: <why>`, never left out, so a reader sees the whole list and a version row holds
     the same names for every build (0.9.0).
-32. The evidence document holds no `key` field. `records-id` checks that the records of the kind
-    under test hold one key and that it is the key of the counterpart's records, since the harness
-    handed both the same `ARM_KEY`; `receipt-id` checks the receipt against that key (0.9.0).
+32. The evidence document holds no `key` field (0.9.0). Since 0.14.0 no record holds one either;
+    `records-id` and `receipt-id` left with it.
 33. `environment-url` reads the environment's own records for a request record whose payload holds
     `method` `GET` and `path` `/`. That fixes two payload field names of a request record; an
     environment that records requests under other names does not pass (0.9.0).
@@ -558,3 +593,10 @@ trace call is a reader of that file. No schema field changed. Only the version n
 35. `telos-contracts judge <kind>` takes the kind from the argument and does not compare it with
     the document's `kind` field: the harness judges the counterpart of an episode with the other
     kind over the same evidence (0.9.0).
+36. `score` is optional in `terminal`, not a second schema: the environment always writes it,
+    even as null, and the system never does. `terminal-no-score` checks the system's side;
+    `terminal-score` the environment's (0.14.0).
+37. `core-measurements` counts a measurement only before the system's first terminal, since that
+    terminal is the end of the work the harness measures (0.14.0).
+38. `Telemetry` reads `sys.stdout` at each write, not at construction, so a test that swaps
+    stdout sees the lines (0.14.0).

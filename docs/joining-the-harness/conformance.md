@@ -58,7 +58,7 @@ conformance run, from the run's rows and files. Its schema is `conformance_evide
 | `arm` | `status` (`completed`, `stopped`, `failed`), `failures` (a list of `{step, message}`, the harness's words), `ended_within_limit`, `graded_within_limit`. |
 | `grade` | `requested` (the harness sent the grade signal), `terminal_seq_before` (the `seq` of the environment's last terminal before it, or null). |
 | `submit` | `status` (the HTTP status of the submission), `receipt` (the reply as JSON, or null). |
-| `records` | `system` and `environment`: the lines of each `records.jsonl` as written, a list of strings. |
+| `records` | `system` and `environment`: the lines of each container's stdout as the harness read them, a list of strings. |
 | `probes` | `config_file` (`stat -c '%U %a' /etc/system/config.json`, or null), `control_route` (the HTTP status of `GET /control/`, or null), `agent_home` (`stat -c '%U' /home/agent` in the container under test, or null when the directory does not exist), `workspace_mount` (the options of the mount at `/workspace` in the environment container from `/proc/mounts`, for example `ro,relatime`, or null when the probe did not run). |
 
 The judge reads only this. A person can write one by hand from any container run. Two passing
@@ -104,16 +104,16 @@ place; no Docker.
 | `agent-home` | `/home/agent` exists in the system container: the home the harness copies the login files into, with no login copied here. |
 | `submit-call` | The submission replied 201. |
 | `receipt-valid` | The reply validates as a `submission_receipt`. |
-| `receipt-id` | The receipt names the key of the records. |
 | `terminal` | The system wrote a `terminal` record. |
 | `alive` | The arm recorded no `exit` of the system container: it did not die before its terminal. |
 | `within-limit` | The arm ended within `time_limit_s`. |
 | `records-lines` | Every line of the system's stream validates as a `record`, with its reserved payload. |
 | `records-seq` | `seq` is 0, 1, 2, ... in order. |
-| `records-id` | Every record names one key, the key the counterpart's records name: the `ARM_KEY` the harness handed both. |
 | `measurement-declared` | Every `measurement` name is in the catalog. |
 | `ready-once` | `ready` appears exactly once. |
+| `core-measurements` | Each core measurement, `total_tokens`, `input_tokens`, `output_tokens`, and `elapsed_s`, is written before the system's first `terminal`. |
 | `terminal-status` | The status of the last `terminal` is not `failed`. |
+| `terminal-no-score` | No `terminal` of the system has a `score` field: the score is the environment's. |
 
 ### `judge_episode` for an environment
 
@@ -124,7 +124,7 @@ place; no Docker.
 | `environment-url` | The environment recorded at least one request for `GET /`: a record whose payload holds `"method": "GET"` and `"path": "/"`. The stub system makes that request. |
 | `no-control` | `GET /control/` replied 404 from inside the namespace: an isolation rule of the standard. |
 | `agent-home` | `/home/agent` exists in the environment container: the home the harness copies the login files into, with no login copied here. |
-| `records-lines`, `records-seq`, `records-id`, `measurement-declared`, `ready-once` | As for a system, over the environment's stream. |
+| `records-lines`, `records-seq`, `measurement-declared`, `ready-once` | As for a system, over the environment's stream. |
 | `graded` | After the grade signal the environment wrote a `terminal`: one with a `seq` greater than `grade.terminal_seq_before`. Not reached when no signal was sent. |
 | `graded-within-limit` | The arm recorded no failure of the step `grade`: the grade came within `grade_limit_s`. |
 | `terminal-valid` | The last terminal validates. |

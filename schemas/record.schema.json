@@ -2,21 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:record",
   "title": "Record",
-  "description": "A container to the harness. One line of records.jsonl in the telemetry directory of the container, appended as the record happens. The header is the same for every record. The payload is open JSON, stored as is. Three event names are reserved: `ready`, whose payload is the empty object, and `measurement` and `terminal`, whose payloads have a schema.",
+  "description": "A container to the harness. One line of the container's stdout, written as the record happens and flushed at once. The header is the same for every record. The payload is open JSON, stored as is. Three event names are reserved: `ready`, whose payload is the empty object, and `measurement` and `terminal`, whose payloads have a schema.",
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.13.0"
-    },
-    "key": {
-      "type": "string",
-      "minLength": 1,
-      "description": "The arm key the harness handed in, from the variable ARM_KEY."
+      "const": "0.14.0"
     },
     "seq": {
       "type": "integer",
       "minimum": 0,
-      "description": "The line number. The first is 0. The step is 1. One sequence per container."
+      "description": "The line number. The first is 0. The step is 1. One sequence per container. A gap or a repeat means a line was taken or added."
     },
     "time": {
       "type": "string",
@@ -34,7 +29,6 @@
   },
   "required": [
     "contract_version",
-    "key",
     "seq",
     "time",
     "event",

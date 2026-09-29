@@ -1,34 +1,42 @@
-"""The client library: one class that writes the record envelope.
+"""The client library: one class that writes the record envelope to stdout.
 
 A repository calls `ready` once, then `emit`, `measure`, and `terminal`. The library stamps
-the key the harness handed in, the sequence number, and the time; validates each record against
-`record` and the reserved payload schemas; appends one line to `records.jsonl`; and flushes. A
-bad call raises in the repository's process, before anything is written, so a fault shows where
-it is made. One instance per container: it holds the one sequence.
+the sequence number and the time; validates each record against `record` and the reserved
+payload schemas; writes one line to stdout; and flushes. The container does not know where its
+stdout goes: the harness reads it and keeps the lines. A bad call raises in the repository's
+process, before anything is written, so a fault shows where it is made. One instance per
+container: it holds the one sequence. Nothing else in the process may write to stdout.
 """
 
 from __future__ import annotations
 
 import json
+import sys
 import threading
 from datetime import UTC, datetime
-from pathlib import Path
-from typing import Any
+from typing import Any, TextIO
 
 from telos_contracts import CONTRACT_VERSION, validate
 
-RECORD_FILE = "records.jsonl"
 RESERVED_EVENTS = ("ready", "measurement", "terminal")
+NO_SCORE = object()  # the default of `terminal`: the record has no `score` field
 
 
 class Telemetry:
-    """The writer of `<telemetry_dir>/records.jsonl` for one container, keyed by the arm key."""
+    """The writer of one container's records, one JSON line each on stdout.
 
-    def __init__(self, telemetry_dir: str | Path, key: str) -> None:
-        self.path = Path(telemetry_dir) / RECORD_FILE
-        self.key = key
+    `stream` is for tests and tools that run a server in their own process; a container passes
+    nothing and gets `sys.stdout` at the moment of each write.
+    """
+
+    def __init__(self, stream: TextIO | None = None) -> None:
+        self._stream = stream
         self._seq = 0
         self._lock = threading.Lock()
+
+    @property
+    def stream(self) -> TextIO:
+        return self._stream if self._stream is not None else sys.stdout
 
     def ready(self) -> dict[str, Any]:
         """Write the `ready` record: the first record of the stream, once, after the bind.
@@ -62,11 +70,18 @@ class Telemetry:
         self,
         status: str,
         completed: bool | None = None,
-        score: float | None = None,
+        score: float | None | object = NO_SCORE,
         detail: Any = None,
     ) -> dict[str, Any]:
-        """Write one `terminal` record: the final word of the container. The last one is final."""
-        payload = {"status": status, "completed": completed, "score": score, "detail": detail}
+        """Write one `terminal` record: the final word of the container. The last one is final.
+
+        An environment passes `score`, a number or None: the grade. A system passes none, and
+        its terminal has no `score` field.
+        """
+        payload: dict[str, Any] = {"status": status, "completed": completed}
+        if score is not NO_SCORE:
+            payload["score"] = score
+        payload["detail"] = detail
         with self._lock:
             return self._write("terminal", payload)
 
@@ -74,7 +89,6 @@ class Telemetry:
         # The caller holds the lock.
         record = {
             "contract_version": CONTRACT_VERSION,
-            "key": self.key,
             "seq": self._seq,
             "time": utc_now(),
             "event": event,
@@ -82,9 +96,9 @@ class Telemetry:
         }
         validate("record", record)
         line = json.dumps(record, ensure_ascii=False, allow_nan=False)
-        with self.path.open("a", encoding="utf-8") as file:
-            file.write(line + "\n")
-            file.flush()
+        stream = self.stream
+        stream.write(line + "\n")
+        stream.flush()
         self._seq += 1
         return record
 

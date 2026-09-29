@@ -89,7 +89,7 @@
   },
   "properties": {
     "contract_version": {
-      "const": "0.13.0"
+      "const": "0.14.0"
     },
     "system_name": {
       "type": "string",
@@ -194,7 +194,7 @@
     },
     "measurements": {
       "type": "array",
-      "description": "The measurements the image writes. May be empty. Every `measurement` record names one of these.",
+      "description": "The measurements the image writes. Every `measurement` record names one of these. It declares at least the four core measurements, `total_tokens`, `input_tokens`, `output_tokens`, and `elapsed_s`, each with the role `cost`; `validate_catalog` checks them.",
       "items": {
         "$ref": "#/$defs/measurement"
       }

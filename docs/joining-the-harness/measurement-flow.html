@@ -103,7 +103,7 @@ td code{white-space:nowrap}
       <h3>The harness</h3>
       <ul>
         <li>Ships the client library</li>
-        <li>Hands the arm key in at launch</li>
+        <li>Reads each container&rsquo;s stdout; tells no container its run or arm</li>
         <li>Validates the envelope header</li>
         <li>Stores three generic tables</li>
         <li>Acts on three fields only: score, completed, status</li>
@@ -124,19 +124,19 @@ td code{white-space:nowrap}
 <section>
   <h2>Run time: one call becomes one row</h2>
   <figure>
-    <svg viewBox="0 0 1060 300" role="img" aria-label="A repo calls the client library, the library appends an envelope record with the arm key, the harness validates the header and writes one row into one of three generic tables">
+    <svg viewBox="0 0 1060 300" role="img" aria-label="A repo calls the client library, the library writes an envelope record to stdout, the harness reads the stream, files the line under the run and the arm, validates the header, and writes one row into one of three generic tables">
       <defs>
         <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
           <path d="M0 0 L10 5 L0 10 z" fill="currentColor"/>
         </marker>
       </defs>
       <g fill="none" stroke="currentColor" stroke-width="1.4" font-size="12">
-        <!-- launch arrow: harness hands the key in -->
+        <!-- launch arrow: the harness starts the container and hands in no key -->
         <rect x="20" y="20" width="200" height="44" fill="var(--harness-bg)" stroke="var(--harness)"/>
         <text x="120" y="38" text-anchor="middle" fill="var(--ink)" stroke="none" font-weight="600">harness launches the container</text>
-        <text x="120" y="54" text-anchor="middle" fill="var(--muted)" stroke="none">variable: ARM_KEY = run-…-control</text>
+        <text x="120" y="54" text-anchor="middle" fill="var(--muted)" stroke="none">no key, no telemetry directory</text>
         <path d="M120 64 V118" marker-end="url(#arr)" stroke="var(--harness)"/>
-        <text x="128" y="96" fill="var(--muted)" stroke="none">the key</text>
+        <text x="128" y="96" fill="var(--muted)" stroke="none">starts</text>
 
         <!-- repo code -->
         <rect x="20" y="120" width="200" height="70" fill="var(--repo-bg)" stroke="var(--repo)"/>
@@ -150,25 +150,25 @@ td code{white-space:nowrap}
         <rect x="270" y="120" width="180" height="70" fill="var(--harness-bg)" stroke="var(--harness)"/>
         <text x="360" y="142" text-anchor="middle" fill="var(--ink)" stroke="none" font-weight="600">client library</text>
         <text x="360" y="160" text-anchor="middle" fill="var(--muted)" stroke="none">shipped by the harness</text>
-        <text x="360" y="176" text-anchor="middle" fill="var(--muted)" stroke="none">adds key, seq, time</text>
+        <text x="360" y="176" text-anchor="middle" fill="var(--muted)" stroke="none">adds seq, time</text>
         <path d="M450 155 H498" marker-end="url(#arr)"/>
-        <text x="474" y="147" text-anchor="middle" fill="var(--muted)" stroke="none">appends</text>
+        <text x="474" y="147" text-anchor="middle" fill="var(--muted)" stroke="none">writes</text>
 
         <!-- envelope record -->
         <rect x="500" y="100" width="210" height="110" fill="var(--panel)" stroke="currentColor" stroke-dasharray="4 3"/>
         <text x="605" y="120" text-anchor="middle" fill="var(--ink)" stroke="none" font-weight="600">one envelope record</text>
-        <text x="512" y="140" fill="var(--harness)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11">key seq time event</text>
+        <text x="512" y="140" fill="var(--harness)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11">seq time event</text>
         <text x="512" y="156" fill="var(--harness)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11">= measurement</text>
         <text x="512" y="176" fill="var(--open)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11">payload {name, value}</text>
-        <text x="605" y="200" text-anchor="middle" fill="var(--muted)" stroke="none">in the container's own mount</text>
+        <text x="605" y="200" text-anchor="middle" fill="var(--muted)" stroke="none">one line on stdout</text>
         <path d="M710 155 H758" marker-end="url(#arr)"/>
         <text x="734" y="147" text-anchor="middle" fill="var(--muted)" stroke="none">reads</text>
 
         <!-- harness ingest -->
         <rect x="760" y="120" width="140" height="70" fill="var(--harness-bg)" stroke="var(--harness)"/>
         <text x="830" y="142" text-anchor="middle" fill="var(--ink)" stroke="none" font-weight="600">harness ingest</text>
-        <text x="830" y="160" text-anchor="middle" fill="var(--muted)" stroke="none">validates the header</text>
-        <text x="830" y="176" text-anchor="middle" fill="var(--muted)" stroke="none">routes by event</text>
+        <text x="830" y="160" text-anchor="middle" fill="var(--muted)" stroke="none">files it under the arm</text>
+        <text x="830" y="176" text-anchor="middle" fill="var(--muted)" stroke="none">validates, routes</text>
 
         <!-- three tables -->
         <path d="M900 140 H948 V56 H958" marker-end="url(#arr)" stroke="var(--harness)"/>
@@ -182,7 +182,7 @@ td code{white-space:nowrap}
         <text x="1005" y="258" text-anchor="middle" fill="var(--ink)" stroke="none" font-family="IBM Plex Mono, monospace" font-size="11.5">terminals</text>
       </g>
     </svg>
-    <figcaption>The repo makes one call. The library stamps the key the harness handed in, a sequence number, and a time, and appends the record. The harness validates the header, never the payload, and routes the record by its event name into one of three tables. The bold one is where this call lands.</figcaption>
+    <figcaption>The repo makes one call. The library stamps a sequence number and a time and writes the record to stdout; the container never learns where it goes. The harness reads the stream, files the line under the run and the arm, validates the header, never the payload, and routes the record by its event name into one of three tables. The bold one is where this call lands.</figcaption>
   </figure>
 </section>
 
@@ -209,9 +209,8 @@ td code{white-space:nowrap}
 telemetry.<span class="r">measure</span>(
   "stages_completed", 2)
 
-<span class="c"># the library appends</span>
-{<span class="k">"key"</span>: "run-…-control",
- <span class="k">"seq"</span>: 51, <span class="k">"time"</span>: "…51Z",
+<span class="c"># the library writes to stdout</span>
+{<span class="k">"seq"</span>: 51, <span class="k">"time"</span>: "…51Z",
  <span class="k">"event"</span>: "measurement",
  <span class="o">"payload"</span>: {"name":
    "stages_completed",

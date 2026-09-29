@@ -2,11 +2,11 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:telos-contracts:conformance_evidence",
   "title": "Conformance evidence",
-  "description": "The harness to the judge. One document that holds what one conformance episode produced: the catalog of the image under test, the arm's ending, the grade request, the submission and its receipt, every record line each container wrote, and the four probes. `judge_episode` reads only this document. The harness writes it as `conformance.evidence.json` in the artifact root of the conformance run. A person can write one by hand from any container run.",
+  "description": "The harness to the judge. One document that holds what one conformance episode produced: the catalog of the image under test, the arm's ending, the grade request, the submission and its receipt, every record line each container wrote on its stdout, and the four probes. `judge_episode` reads only this document. The harness writes it as `conformance.evidence.json` in the artifact root of the conformance run. A person can write one by hand from any container run.",
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.13.0"
+      "const": "0.14.0"
     },
     "kind": {
       "enum": [
@@ -127,7 +127,7 @@
     },
     "records": {
       "type": "object",
-      "description": "The lines of each container's `records.jsonl`, as written, in order. A container that wrote no file has an empty list.",
+      "description": "The lines of each container's stdout, as the harness read them, in order. A container that wrote no line has an empty list.",
       "properties": {
         "system": {
           "type": "array",
