@@ -33,8 +33,7 @@
     "reasoning_effort": "medium"
   },
   "model": {
-    "id": "example-model-2026-01-01",
-    "endpoint": "http://model-proxy:9000/v1"
+    "id": "example-model-2026-01-01"
   },
   "start_state": "empty",
   "limits": {

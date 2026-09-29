@@ -1,4 +1,4 @@
-# Telos contracts — version 0.14.0
+# Telos contracts — version 0.15.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -23,7 +23,7 @@ the system's variables are `SYSTEM_CONFIG` and `ENVIRONMENT_URL`, the configurat
 runs the agent tool has the home `/home/agent`, where the harness copies the login files of its
 computer before start. The harness mounts the system's workspace into the environment container
 at `/workspace`, read-only, in every arm. An environment declares its own controls in its
-catalog, chosen once per experiment. This is the tag `v0.14.0`.
+catalog, chosen once per experiment. This is the tag `v0.15.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
@@ -317,6 +317,14 @@ different value fails validation. The two reserved payloads carry none; their en
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
 
+## Changes to 0.15.0
+
+`model.endpoint` is optional; one schema change, `configuration`. The model is reached through
+the agent tool that `controls.agent_harness` names; `telos-system-core` and the stub read no
+endpoint, so the harness's launch form no longer asks for one and writes none. A system that
+calls a model itself may still name where in `endpoint`. The example configuration carries
+none. An image built for 0.14.0 is not mountable.
+
 ## Changes to 0.14.0 (B26)
 
 One-way telemetry. A container writes its records to stdout and nothing else; the harness reads
@@ -600,3 +608,5 @@ trace call is a reader of that file. No schema field changed. Only the version n
     terminal is the end of the work the harness measures (0.14.0).
 38. `Telemetry` reads `sys.stdout` at each write, not at construction, so a test that swaps
     stdout sees the lines (0.14.0).
+39. `model.endpoint` is optional: the agent tool that `controls.agent_harness` names reaches the
+    model, and only a system that calls a model itself names where (0.15.0).

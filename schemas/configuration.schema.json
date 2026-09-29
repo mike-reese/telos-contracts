@@ -62,12 +62,12 @@
         },
         "endpoint": {
           "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "description": "Optional. Where a system that calls a model itself reaches it. The agent tool named by controls.agent_harness needs none."
         }
       },
       "required": [
-        "id",
-        "endpoint"
+        "id"
       ],
       "additionalProperties": false
     },

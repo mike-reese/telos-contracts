@@ -50,7 +50,7 @@ for example `--config`, `--workspace-dir /workspace`, `--data-dir /var/lib/syste
 ## The configuration file
 
 The `configuration` schema: `slots` (one form and its params for each slot), `controls`
-(`agent_harness`, `model_id`, `reasoning_effort`), `model` (`id`, `endpoint`), `start_state`,
+(`agent_harness`, `model_id`, `reasoning_effort`), `model` (`id`; `endpoint` optional), `start_state`,
 and `limits` (`confidence_threshold`, `time_limit_s`, `spending_limit_usd`). The process reads
 it once, at start. It holds for every prompt of the arm. `model.id` equals
 `controls.model_id`. The harness hashes `slots` and `controls`; that hash is the identity of
