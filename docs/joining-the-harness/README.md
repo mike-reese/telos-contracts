@@ -10,7 +10,7 @@ five items the harness enforces and when, is `docs/mountable_repository.md` in t
 
 | Page | What it says |
 | --- | --- |
-| [The system repository](system-repo.md) | The image, the two variables, the startup script, the configuration file, the front, the ready record, the one call, the catalog, the records on stdout, the terminal, the workspace, the data directory. |
+| [The system repository](system-repo.md) | The image, the two variables, the startup script, the configuration file, the front, the ready record, the one call, the catalog, the views, the records on stdout, the terminal, the workspace, the data directory. |
 | [The test environment](test-environment.md) | The image, the variable, the one listener, the ready record, the catalog, the records on stdout, the measurements, the terminal, the grade signal. |
 | [The telemetry](telemetry.md) | The envelope, the three reserved records, the roles, the library with its four calls, and what the harness does with each. |
 | [The conformance gate](conformance.md) | The layers of the gate, the evidence document, the two judges, `telos-contracts judge`, what each check means, and how to read a failure. |
@@ -34,7 +34,12 @@ five items the harness enforces and when, is `docs/mountable_repository.md` in t
    the standard, `docs/mountable_repository.md` in the harness.
 2. **Print its catalog.** `docker run --rm <image> catalog` prints one JSON document and exits
    0. It starts no server and calls no model. The catalog declares what exists: the forms or
-   the variants, and the measurements the image writes, each with a role.
+   the variants, and the measurements the image writes, each with a role. A system's catalog
+   also declares its views, `[]` when it ships none, for example
+   `"views": [{"name": "loop", "title": "The loop", "description": "The station that runs now."}]`.
+   For each, `docker run --rm <image> view <name>` prints one self-contained HTML document that
+   loads nothing. The view gets the system's stdout lines only by two messages from its parent
+   window, `reset` and `lines`, and its picture is a function of those lines.
 3. **Say `ready` first.** Once its listener is bound, and before it serves its first request,
    the container writes one `ready` record as the first record of its stream. That is how the
    harness knows the container can take the prompt. No image declares a Docker probe and no
@@ -69,7 +74,8 @@ harness stores every record and draws every measurement by its role.
 The schemas in `schemas/` are the one source of truth; `CONTRACTS.md` at the root of this
 package summarizes them and lists the checks. The harness is `telos-experiment-harness`; its
 README links here, and its `docs/mountable_repository.md` is the standard of a mountable
-repository. The design is briefs B16, B17, B20, B20.1, B21.1, and B26 of the program,
+repository. The design is briefs B16, B17, B20, B20.1, B21.1, B26, and B28 of the program,
 `briefs/B16-measurement-flow.md`, `briefs/B17-readiness-record.md`, `briefs/B20-registry.md`,
-`briefs/B20.1-contracts-buildable.md`, `briefs/B21.1-contracts-inputs.md`, and
-`briefs/B26-one-way-telemetry.md`, and the drawn page `measurement-flow.html` next to this file.
+`briefs/B20.1-contracts-buildable.md`, `briefs/B21.1-contracts-inputs.md`,
+`briefs/B26-one-way-telemetry.md`, and `briefs/B28-live-views.md`, and the drawn page
+`measurement-flow.html` next to this file.

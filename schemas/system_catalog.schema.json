@@ -57,6 +57,33 @@
       ],
       "additionalProperties": false
     },
+    "view": {
+      "type": "object",
+      "description": "One page the image ships that draws the system's own stdout records. `<command> view <name>` prints it.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_-]*$",
+          "description": "A lowercase word: the argument of `<command> view`."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A few words for the human, over the page."
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "description": "One sentence for the human."
+        }
+      },
+      "required": [
+        "name",
+        "title",
+        "description"
+      ],
+      "additionalProperties": false
+    },
     "measurement": {
       "type": "object",
       "description": "One measurement the image writes as a `measurement` record. The role says how the observer draws it; the harness does not know what the name means.",
@@ -89,7 +116,7 @@
   },
   "properties": {
     "contract_version": {
-      "const": "0.16.0"
+      "const": "0.17.0"
     },
     "system_name": {
       "type": "string",
@@ -198,6 +225,13 @@
       "items": {
         "$ref": "#/$defs/measurement"
       }
+    },
+    "views": {
+      "type": "array",
+      "description": "The views the image ships, in the order the run page shows them. `[]` when it ships none. No two views have one name; `validate_catalog` checks it.",
+      "items": {
+        "$ref": "#/$defs/view"
+      }
     }
   },
   "required": [
@@ -206,7 +240,8 @@
     "system_version",
     "slots",
     "controls",
-    "measurements"
+    "measurements",
+    "views"
   ],
   "additionalProperties": false
 }

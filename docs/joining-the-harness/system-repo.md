@@ -79,9 +79,37 @@ it, is a failed arm.
 `docker run --rm <image> catalog` prints a `system_catalog`: `system_name`, `system_version`,
 `slots` (each with its `forms`, one marked `standard`, one named `null_form` that makes no
 model call, each form with its `params`), `controls` (the permitted values, the first is the
-standard), and `measurements` (each `{name, description, role}`). The document is derived from
-the registry of the system at run time. A form or a measurement that is not in the catalog
-does not exist for the harness.
+standard), `measurements` (each `{name, description, role}`), and `views` (each `{name, title,
+description}`, `[]` when the image ships none). The document is derived from the registry of the
+system at run time. A form, a measurement, or a view that is not in the catalog does not exist
+for the harness.
+
+## The views
+
+A view is a page the image ships that draws the system's own records, for a person who watches
+the arm. The catalog declares each one, for example:
+
+```json
+"views": [
+  {"name": "loop", "title": "The loop", "description": "The station that runs now, and its last record."}
+]
+```
+
+`name` is a lowercase word, `^[a-z][a-z0-9_-]*$`; no two views have one name.
+
+- `docker run --rm <image> view <name>` prints one HTML document on stdout and exits 0, for each
+  declared name. It starts no server and calls no model.
+- The document is self-contained: its scripts and styles are inline, and it loads nothing from a
+  network or from a path.
+- The page that holds the view sends it two kinds of message, and nothing else reaches it:
+  `{"kind": "reset"}`, and `{"kind": "lines", "lines": [...]}`, where each string is one stdout
+  line of the system container, whole, in the order the container wrote it.
+- The view's picture is a function of the lines it got since the last reset. It sends nothing
+  back.
+
+The harness fetches each declared view when it builds the image and keeps it with the version. A
+declared view that prints nothing, or exits non-zero, fails the build. It shows each view on the
+arm's run page, live while the arm runs and in replay after, and understands nothing in it.
 
 ## The records, the workspace, and the data directory
 

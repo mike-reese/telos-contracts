@@ -1,4 +1,4 @@
-# Telos contracts — version 0.16.0
+# Telos contracts — version 0.17.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
@@ -10,7 +10,8 @@ This page says what the contract is under briefs B16 (`telos-program/briefs/B16-
 B17 (`briefs/B17-readiness-record.md`), B19 (`briefs/B19-event-wait.md`), B20.1
 (`briefs/B20.1-contracts-buildable.md`), B21.1 (`briefs/B21.1-contracts-inputs.md`), B24
 (`briefs/B24-grade-phase.md`), B24.1 (`briefs/B24.1-workspace-mount.md`), B24.2
-(`briefs/B24.2-environment-controls.md`), and B26 (`briefs/B26-one-way-telemetry.md`). A container
+(`briefs/B24.2-environment-controls.md`), B26 (`briefs/B26-one-way-telemetry.md`), and B28
+(`briefs/B28-live-views.md`). A container
 writes its records to its stdout, one envelope per line, and never learns where they go: the
 harness reads the stream, keeps the lines, and alone knows the run, the stage, the arm, and the
 commit. No arm name, run key, commit, or telemetry directory enters a container. The harness
@@ -24,7 +25,8 @@ runs the agent tool has the home `/home/agent`, where the harness copies the log
 computer before start. The harness mounts the system's workspace into the environment container
 at `/workspace`, read-only, in every arm. An environment declares its own controls in its
 catalog, chosen once per experiment. A terminal is a final word, written when the work has
-ended and never before. This is the tag `v0.16.0`.
+ended and never before. A system may ship views, pages that draw its own records, and declares
+them in its catalog. This is the tag `v0.17.0`.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
@@ -36,7 +38,7 @@ ended and never before. This is the tag `v0.16.0`.
 | `record` | container → harness | One line of the container's stdout: the envelope. |
 | `measurement` | container → harness | The payload of a record whose event is `measurement`: a name and a number. |
 | `terminal` | container → harness | The payload of a record whose event is `terminal`: the final word of the container. |
-| `system_catalog` | system → harness | The output of `<image> catalog` of a system. The slots, the forms, the params, the controls, the measurements. |
+| `system_catalog` | system → harness | The output of `<image> catalog` of a system. The slots, the forms, the params, the controls, the measurements, the views. |
 | `environment_catalog` | environment → harness | The output of `<image> catalog` of an environment. The variants, the difficulty params, the controls, the measurements. |
 | `conformance_evidence` | harness → judge | What one conformance episode produced: the catalog, the arm's ending, the submission and its receipt, every stdout line of both containers, the four probes. `judge_episode` reads only this. |
 
@@ -229,7 +231,33 @@ The catalog command is a convention, like the variables.
 - `validate_catalog(data)` checks the schema and the rules the schema cannot say: exactly one form
   in each slot is standard; each slot has a form named `null_form`; no two forms in one slot, no
   two slots, no two variants, no two measurements, and no two params of one form have the same
-  name; the example of each param has the declared type.
+  name; the example of each param has the declared type; no two views have the same name.
+
+## The view command
+
+A system may ship views: pages that draw the system's own records. The catalog declares them in
+`views`, a list of `{name, title, description}`, `[]` when it ships none. `name` is a lowercase
+word, `^[a-z][a-z0-9_-]*$`. For example:
+
+```json
+"views": [
+  {"name": "loop", "title": "The loop", "description": "The station that runs now, and its last record."}
+]
+```
+
+- `<image> view <name>` prints one HTML document on stdout and exits 0, for each declared name.
+  It starts no server and calls no model, as `catalog` does.
+- The document is self-contained. Its scripts and styles are inline. It loads nothing: no
+  script, style, font, or image from a network or from a path.
+- A view gets its input only by messages from its parent window, in two kinds:
+  - `{"kind": "reset"}`: forget every line.
+  - `{"kind": "lines", "lines": [...]}`: more lines. Each string is one stdout line of the system
+    container, whole, in the order the container wrote it.
+- The view's picture is a function of the lines it got since the last reset. The view sends
+  nothing back.
+- The harness fetches each declared view when it builds the image and keeps the document with the
+  version. A declared view that prints nothing, or exits non-zero, fails the build. The harness
+  understands nothing in the document: it shows it, and it sends it the lines.
 
 ## The image and the conformance gate
 
@@ -327,6 +355,17 @@ One version number applies to the full set. Each message has a `contract_version
 different value fails validation. The two reserved payloads carry none; their envelope does. A
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
+
+## Changes to 0.17.0 (B28)
+
+A system declares views. The system catalog gains `views`, required, a list of closed objects
+`{name, title, description}`, `[]` valid; `validate_catalog` refuses two views of one name. The
+image answers `view <name>` with one self-contained HTML document on stdout; the view gets the
+system's stdout lines by the messages `reset` and `lines`, and its picture is a function of the
+lines. One schema change, `system_catalog`; the environment catalog does not change. The example
+system catalog and the example system evidence carry `"views": []`, and the stub system prints
+it through `catalog`. The judges and the library `Telemetry` are unchanged. An image built for
+0.16.0 is not mountable.
 
 ## Changes to 0.16.0
 

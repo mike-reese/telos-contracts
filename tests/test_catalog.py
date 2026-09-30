@@ -253,3 +253,21 @@ def test_an_environment_catalog_that_declares_no_control_passes():
     catalog = environment()
     catalog["controls"] = {}
     assert validate_catalog(catalog) == "environment_catalog"
+
+
+def test_a_system_catalog_without_views_fails():
+    catalog = system()
+    del catalog["views"]
+    with pytest.raises(ValidationError) as error:
+        validate_catalog(catalog)
+    assert error.value.validator == "required"
+
+
+def test_two_views_of_one_name_fail():
+    catalog = system()
+    catalog["views"] = [
+        {"name": "loop", "title": "The loop", "description": "The station that runs now."},
+        {"name": "loop", "title": "The loop again", "description": "The same name twice."},
+    ]
+    with pytest.raises(CatalogError, match="two views have the name 'loop'"):
+        validate_catalog(catalog)

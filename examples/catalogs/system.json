@@ -1,5 +1,5 @@
 {
-  "contract_version": "0.16.0",
+  "contract_version": "0.17.0",
   "system_name": "example-system",
   "system_version": "0.0.0-example",
   "slots": [
@@ -168,5 +168,6 @@
       "description": "Seconds from the submission to now.",
       "role": "cost"
     }
-  ]
+  ],
+  "views": []
 }
