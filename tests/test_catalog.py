@@ -271,3 +271,29 @@ def test_two_views_of_one_name_fail():
     ]
     with pytest.raises(CatalogError, match="two views have the name 'loop'"):
         validate_catalog(catalog)
+
+
+def test_an_environment_catalog_without_views_fails():
+    catalog = environment()
+    del catalog["views"]
+    with pytest.raises(ValidationError) as error:
+        validate_catalog(catalog)
+    assert error.value.validator == "required"
+
+
+def test_an_environment_view_has_the_shape_of_a_system_view():
+    catalog = environment()
+    catalog["views"] = [{"name": "puzzle", "title": "The puzzle"}]
+    with pytest.raises(ValidationError) as error:
+        validate_catalog(catalog)
+    assert error.value.validator == "required"
+
+
+def test_two_environment_views_of_one_name_fail():
+    catalog = environment()
+    catalog["views"] = [
+        {"name": "puzzle", "title": "The puzzle", "description": "Where each stage stands."},
+        {"name": "puzzle", "title": "The puzzle again", "description": "The same name twice."},
+    ]
+    with pytest.raises(CatalogError, match="two views have the name 'puzzle'"):
+        validate_catalog(catalog)

@@ -59,9 +59,10 @@ The harness waits for that record, or for the container to exit, or for 30 s.
 
 `docker run --rm <image> catalog` prints an `environment_catalog`: `environment_name`,
 `environment_version`, `variants` (the first is the standard), `difficulty` (the params of the
-`difficulty` object, each with a type and an example), `controls`, and `measurements` (each
-`{name, description, role}`). A variant or a measurement that is not in the catalog does not
-exist for the harness.
+`difficulty` object, each with a type and an example), `controls`, `measurements` (each
+`{name, description, role}`), and `views` (each `{name, title, description}`, `[]` when the image
+ships none). A variant, a measurement, or a view that is not in the catalog does not exist for
+the harness.
 
 `controls` is an object. Each key is a name the environment chooses; its value is the list of
 permitted values, each `{name, description}`, at least one, the first the standard. The
@@ -71,6 +72,37 @@ system's controls, and hands the chosen values to the environment in `ENV_CONFIG
 declares none writes `"controls": {}`; the harness then hands it `"controls": {}`. A grader
 whose judge is an agent declares the judge's agent tool and model here, so that one agent can
 do the task and another can grade it; the choice is the same in every arm.
+
+## The views
+
+A view is a page the image ships that draws the environment's own records, for a person who
+watches the arm. The catalog declares each one, with the same shape as a system's view, for
+example:
+
+```json
+"views": [
+  {"name": "progress", "title": "The progress", "description": "Each stage, when it started and when it ended."}
+]
+```
+
+`name` is a lowercase word, `^[a-z][a-z0-9_-]*$`; no two views have one name.
+
+- `docker run --rm <image> view <name>` prints one HTML document on stdout and exits 0, for each
+  declared name. It starts no server and calls no model. The startup script passes `view`
+  through, as it passes `catalog`.
+- The document is self-contained: its scripts and styles are inline, and it loads nothing from a
+  network or from a path.
+- The page that holds the view sends it two kinds of message, and nothing else reaches it:
+  `{"kind": "reset"}`, and `{"kind": "lines", "lines": [...]}`, where each string is one stdout
+  line of the environment container, whole, in the order the container wrote it. An
+  environment's view never gets the system's lines.
+- The view's picture is a function of the lines it got since the last reset. It sends nothing
+  back.
+
+The harness fetches each declared view when it builds the image and keeps it with the version. A
+declared view that prints nothing, or exits non-zero, fails the build. It shows the environment's
+views on the arm's run page before the system's, live while the arm runs and in replay after,
+on one clock with the system's views, and understands nothing in them.
 
 ## The records, the measurements, and the terminal
 

@@ -59,7 +59,7 @@
     },
     "view": {
       "type": "object",
-      "description": "One page the image ships that draws the system's own stdout records. `<command> view <name>` prints it.",
+      "description": "One page the image ships that draws its own container's stdout records, a system's or an environment's. `<command> view <name>` prints it.",
       "properties": {
         "name": {
           "type": "string",
@@ -116,7 +116,7 @@
   },
   "properties": {
     "contract_version": {
-      "const": "0.17.0"
+      "const": "0.18.0"
     },
     "system_name": {
       "type": "string",

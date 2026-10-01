@@ -25,7 +25,7 @@ __all__ = [
     "validate_catalog",
 ]
 
-CONTRACT_VERSION = "0.17.0"
+CONTRACT_VERSION = "0.18.0"
 
 # The measurements every system declares, with the role `cost`, and writes at least once before
 # its first terminal. A system names any others it likes; these four compare across systems.
@@ -126,6 +126,7 @@ def validate_catalog(data: Any) -> str:
         for param in data["difficulty"]:
             _example_has_the_type(param, "difficulty")
         _no_duplicate(measurement_names(data), "measurements", "measurements")
+        _no_duplicate([view["name"] for view in data["views"]], "views", "views")
         return "environment_catalog"
     validate("system_catalog", data)
     _no_duplicate(measurement_names(data), "measurements", "measurements")

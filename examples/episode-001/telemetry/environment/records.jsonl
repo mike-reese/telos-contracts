@@ -1,6 +1,6 @@
-{"contract_version": "0.17.0", "seq": 0, "time": "2026-09-17T12:00:05Z", "event": "ready", "payload": {}}
-{"contract_version": "0.17.0", "seq": 1, "time": "2026-09-17T12:00:06Z", "event": "request", "payload": {"method": "GET", "path": "/", "status": 200}}
-{"contract_version": "0.17.0", "seq": 2, "time": "2026-09-17T12:00:08Z", "event": "request", "payload": {"method": "POST", "path": "/submit", "status": 200}}
-{"contract_version": "0.17.0", "seq": 3, "time": "2026-09-17T12:00:08Z", "event": "measurement", "payload": {"name": "stages_completed", "value": 1, "of": 1}}
-{"contract_version": "0.17.0", "seq": 4, "time": "2026-09-17T12:00:08Z", "event": "measurement", "payload": {"name": "score", "value": 0.9302, "of": null}}
-{"contract_version": "0.17.0", "seq": 5, "time": "2026-09-17T12:00:10Z", "event": "terminal", "payload": {"status": "completed", "completed": true, "score": 0.9302, "detail": {"environment_version": "0.0.0-example", "variant": "word-on-page", "seed": 1, "elapsed_s": 9.0, "constraints_broken": [], "answer_key": {"stages": [{"stage": 1, "answer": "lantern"}]}}}}
+{"contract_version": "0.18.0", "seq": 0, "time": "2026-09-17T12:00:05Z", "event": "ready", "payload": {}}
+{"contract_version": "0.18.0", "seq": 1, "time": "2026-09-17T12:00:06Z", "event": "request", "payload": {"method": "GET", "path": "/", "status": 200}}
+{"contract_version": "0.18.0", "seq": 2, "time": "2026-09-17T12:00:08Z", "event": "request", "payload": {"method": "POST", "path": "/submit", "status": 200}}
+{"contract_version": "0.18.0", "seq": 3, "time": "2026-09-17T12:00:08Z", "event": "measurement", "payload": {"name": "stages_completed", "value": 1, "of": 1}}
+{"contract_version": "0.18.0", "seq": 4, "time": "2026-09-17T12:00:08Z", "event": "measurement", "payload": {"name": "score", "value": 0.9302, "of": null}}
+{"contract_version": "0.18.0", "seq": 5, "time": "2026-09-17T12:00:10Z", "event": "terminal", "payload": {"status": "completed", "completed": true, "score": 0.9302, "detail": {"environment_version": "0.0.0-example", "variant": "word-on-page", "seed": 1, "elapsed_s": 9.0, "constraints_broken": [], "answer_key": {"stages": [{"stage": 1, "answer": "lantern"}]}}}}

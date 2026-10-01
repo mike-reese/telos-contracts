@@ -6,7 +6,7 @@
   "type": "object",
   "properties": {
     "contract_version": {
-      "const": "0.17.0"
+      "const": "0.18.0"
     },
     "environment_name": {
       "type": "string",
@@ -65,6 +65,13 @@
       "items": {
         "$ref": "urn:telos-contracts:system_catalog#/$defs/measurement"
       }
+    },
+    "views": {
+      "type": "array",
+      "description": "The views the image ships, in the order the run page shows them. `[]` when it ships none. No two views have one name; `validate_catalog` checks it. Each has the shape of a system view.",
+      "items": {
+        "$ref": "urn:telos-contracts:system_catalog#/$defs/view"
+      }
     }
   },
   "required": [
@@ -74,7 +81,8 @@
     "variants",
     "difficulty",
     "controls",
-    "measurements"
+    "measurements",
+    "views"
   ],
   "additionalProperties": false
 }
