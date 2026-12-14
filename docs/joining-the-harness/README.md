@@ -4,9 +4,7 @@ The harness mounts two images for each arm of an experiment: one **system reposi
 system under test) and one **test environment** (the source of the score). It knows nothing
 about either. It knows the contracts of this package, it builds each image itself from the
 repository's `Dockerfile`, and it mounts any version that passed the judge. This page says what
-an image must do. The four pages below say how. The standard of a mountable repository, the
-five items the harness enforces and when, is `docs/mountable_repository.md` in the harness,
-`telos-experiment-harness`.
+an image must do, and the four pages below say how.
 
 | Page | What it says |
 | --- | --- |
@@ -30,8 +28,7 @@ five items the harness enforces and when, is `docs/mountable_repository.md` in t
 
    No `file://` source, no wheel copied in, no build script, no `ARG`, no `LABEL`. The harness
    tags the image `<name>:<commit>` and reads no label. A repository never builds its own image.
-   The user that runs the agent tool has the home `/home/agent`. These are items 1, 2, and 4 of
-   the standard, `docs/mountable_repository.md` in the harness.
+   The user that runs the agent tool has the home `/home/agent`.
 2. **Print its catalog.** `docker run --rm <image> catalog` prints one JSON document and exits
    0. It starts no server and calls no model. The catalog declares what exists: the forms or
    the variants, and the measurements the image writes, each with a role. Each catalog, a
@@ -71,11 +68,6 @@ harness stores every record and draws every measurement by its role.
 
 ## Where the rules live
 
-The schemas in `schemas/` are the one source of truth; `CONTRACTS.md` at the root of this
-package summarizes them and lists the checks. The harness is `telos-experiment-harness`; its
-README links here, and its `docs/mountable_repository.md` is the standard of a mountable
-repository. The design is briefs B16, B17, B20, B20.1, B21.1, B26, B28, and B29 of the program,
-`briefs/B16-measurement-flow.md`, `briefs/B17-readiness-record.md`, `briefs/B20-registry.md`,
-`briefs/B20.1-contracts-buildable.md`, `briefs/B21.1-contracts-inputs.md`,
-`briefs/B26-one-way-telemetry.md`, `briefs/B28-live-views.md`, and
-`briefs/B29-run-as-it-happened.md`, and the drawn page `measurement-flow.html` next to this file.
+The schemas in `schemas/` are the one source of truth. `CONTRACTS.md` at the root of this
+package summarizes them and lists every conformance check. The diagram in `measurement-flow.html`
+next to this file shows the end-to-end telemetry and measurement flow.

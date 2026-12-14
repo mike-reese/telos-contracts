@@ -1,32 +1,25 @@
-# Telos contracts — version 0.18.0
+# Telos contracts, version 0.18.0
 
 The files in `schemas/` (JSON Schema, draft 2020-12) are the one source of truth. This page is a
 summary. `examples/episode-001/` shows one full run of one prompt. `examples/catalogs/` shows one
-catalog of each kind. Python: `load_schema(name)`, `validate(name, data)`, `validate_catalog(data)`,
+catalog of each kind. Python exposes `load_schema(name)`, `validate(name, data)`, `validate_catalog(data)`,
 `measurement_names(catalog)`, `configuration_hash(configuration)`, `examples_dir()`, and the
 client library `Telemetry` in the package `telos_contracts`.
 
-This page says what the contract is under briefs B16 (`telos-program/briefs/B16-measurement-flow.md`),
-B17 (`briefs/B17-readiness-record.md`), B19 (`briefs/B19-event-wait.md`), B20.1
-(`briefs/B20.1-contracts-buildable.md`), B21.1 (`briefs/B21.1-contracts-inputs.md`), B24
-(`briefs/B24-grade-phase.md`), B24.1 (`briefs/B24.1-workspace-mount.md`), B24.2
-(`briefs/B24.2-environment-controls.md`), B26 (`briefs/B26-one-way-telemetry.md`), B28
-(`briefs/B28-live-views.md`), and B29 (`briefs/B29-run-as-it-happened.md`). A container
-writes its records to its stdout, one envelope per line, and never learns where they go: the
+This page specifies version `0.18.0` of the contract (tag `v0.18.0`). A container writes its records to stdout, one envelope per line, and never learns where they go. The
 harness reads the stream, keeps the lines, and alone knows the run, the stage, the arm, and the
 commit. No arm name, run key, commit, or telemetry directory enters a container. The harness
 stores the payload as is and acts on three reserved records: the ready record, the measurement,
-and the terminal. The system's terminal is the end of its work; the environment's terminal after
-the grade signal is the grade. The harness builds each image and is the one driver of the
-conformance episode; this package is the judge. No name in the contract belongs to one system:
-the system's variables are `SYSTEM_CONFIG` and `ENVIRONMENT_URL`, the configuration file is
-`/etc/system/config.json`, the system's data directory is `/var/lib/system`, and the user that
-runs the agent tool has the home `/home/agent`, where the harness copies the login files of its
-computer before start. The harness mounts the system's workspace into the environment container
+and the terminal. The system's terminal marks the end of its work, and the environment's terminal after
+the grade signal is the grade. The harness builds each image and drives the
+conformance episode, while this package is the judge. No name in the contract belongs to one system.
+The system variables are `SYSTEM_CONFIG` and `ENVIRONMENT_URL`, the configuration file is
+`/etc/system/config.json`, the system data directory is `/var/lib/system`, and the user that
+runs the agent tool has the home `/home/agent`, where the harness copies host login files before start. The harness mounts the system workspace into the environment container
 at `/workspace`, read-only, in every arm. An environment declares its own controls in its
 catalog, chosen once per experiment. A terminal is a final word, written when the work has
 ended and never before. A system or an environment may ship views, pages that draw its own
-records, and declares them in its catalog. This is the tag `v0.18.0`.
+records, and declares them in its catalog.
 
 | Schema | From → to | Where it is |
 | --- | --- | --- |
@@ -271,9 +264,8 @@ version is one commit; the recipe is one `Dockerfile` at the root of the tree, b
 argument. The one input the harness adds to the tree is this package, as the named build context
 `contracts`, at the version the harness runs: `COPY --from=contracts . /tmp/contracts` and
 `pip install /tmp/contracts`. `telos_contracts.judge.build_context()` makes that directory,
-installable with `pip`. The harness tags the image `<name>:<commit>` and reads no label. The
-standard of a mountable repository, five items and when each is enforced, is
-`docs/mountable_repository.md` in the harness.
+installable with `pip`. The harness tags the image `<name>:<commit>` and reads no label.
+The requirements below list what a mountable repository must satisfy and when each check runs.
 
 The gate has three layers, all at the harness's build of a version: *buildable* (the build itself
 enforces it), *the catalog* (`judge_catalog(kind, document)`), and *the mount* (`judge_episode(kind,
@@ -361,7 +353,7 @@ different value fails validation. The two reserved payloads carry none; their en
 contract change gets a new version. A result with a different contract version is never compared
 with an old result.
 
-## Changes to 0.18.0 (B29)
+## Changes to 0.18.0
 
 An environment declares views too. The environment catalog gains `views`, required, `[]` valid,
 with the same item as the system catalog's: one definition, `system_catalog#/$defs/view`;
@@ -372,7 +364,7 @@ environment catalog and the example environment evidence carry `"views": []`, an
 environment prints it through `catalog`. The judges and the library `Telemetry` are unchanged.
 An image built for 0.17.0 is not mountable.
 
-## Changes to 0.17.0 (B28)
+## Changes to 0.17.0
 
 A system declares views. The system catalog gains `views`, required, a list of closed objects
 `{name, title, description}`, `[]` valid; `validate_catalog` refuses two views of one name. The
@@ -401,12 +393,12 @@ not mountable.
 ## Changes to 0.15.0
 
 `model.endpoint` is optional; one schema change, `configuration`. The model is reached through
-the agent tool that `controls.agent_harness` names; `telos-system-core` and the stub read no
+the agent tool that `controls.agent_harness` names. A system using an agent tool and the stub read no
 endpoint, so the harness's launch form no longer asks for one and writes none. A system that
 calls a model itself may still name where in `endpoint`. The example configuration carries
 none. An image built for 0.14.0 is not mountable.
 
-## Changes to 0.14.0 (B26)
+## Changes to 0.14.0
 
 One-way telemetry. A container writes its records to stdout and nothing else; the harness reads
 the stream with `docker logs --follow`, keeps the lines in the artifact root, and files them under
@@ -424,7 +416,7 @@ the system kind. `Telemetry()` takes no directory and no key and writes to stdou
 environment's mode `keep-example-key` leaves. The examples carry no key, the system's four core
 measurements, and a system terminal with no score. An image built for 0.13.0 is not mountable.
 
-## Changes to 0.13.0 (B24.2)
+## Changes to 0.13.0
 
 The environment's own controls; one schema change, `environment_catalog`. The catalog gains
 `controls`, required: an object whose keys are the names the environment chooses and whose
@@ -440,7 +432,7 @@ the one value `stub`, so that the harness renders a real control on the stubs; t
 environment does nothing with it. The system catalog's three fixed control keys are unchanged.
 The stubs, the judges, the library `Telemetry`, and the measurements are unchanged.
 
-## Changes to 0.12.0 (B24.1)
+## Changes to 0.12.0
 
 The workspace mount; no message schema changes but `conformance_evidence`. The harness mounts
 the system's workspace, one host directory, into the environment container of every arm and of
@@ -459,7 +451,7 @@ page says that what the system writes into `/workspace` is what a grader reads. 
 puzzle's code, the library `Telemetry`, and the measurements are unchanged. Both example
 evidence documents carry the fourth probe.
 
-## Changes to 0.11.0 (B24)
+## Changes to 0.11.0
 
 The grade phase; no message schema changes but `conformance_evidence`. The end of an arm is two
 events: the system's `terminal`, and the environment's `terminal` after the grade signal. When
@@ -479,7 +471,7 @@ going on; its `SIGTERM` handler is as before. The library `Telemetry` is unchang
 environment stream holds the grade terminal, and both example evidence documents carry the new
 fields.
 
-## Changes to 0.10.0 (B21.1)
+## Changes to 0.10.0
 
 Neutral names, the agent home, and the login copy; no catalog schema changes. The two variables
 of the system contract that named the system are `SYSTEM_COMMIT` and `SYSTEM_CONFIG` (they were
@@ -496,7 +488,7 @@ container under test or null when the directory does not exist, and `judge_episo
 check `agent-home` for both kinds. The stubs read the new names and run as the user `agent`, so
 their home is `/home/agent`. The example evidence documents carry the third probe.
 
-## Changes to 0.9.0 (B20.1)
+## Changes to 0.9.0
 
 One new schema, `conformance_evidence`; no existing message changes. The contracts stop driving
 Docker: `conform.py` is `judge.py`, with two pure judges, `judge_catalog` over a catalog document and
@@ -516,7 +508,7 @@ the harness's named build context. Item 0 of each requirements list is the build
 episode's bound is 120 s. Two passing example evidence documents in `examples/episode-001/`.
 `hatchling` and `pip` join the dev group for the install test.
 
-## Changes to 0.8.0 (B19 step 1)
+## Changes to 0.8.0
 
 The end of the system's work is its `terminal` record. The result call,
 `GET /interface/submissions/{submission_id}/result`, and its schema `submission_result` leave: the
@@ -528,7 +520,7 @@ submission. `conform system` waits on the record file the same way: the checks `
 `never-end` writes every record but the terminal. The example `result.json` leaves. No other
 schema field changed.
 
-## Changes to 0.7.0 (B17 step 1)
+## Changes to 0.7.0
 
 Readiness is a record. `ready` is the third reserved event name: the payload is `{}`, written
 exactly once, as the first record of the stream, after the listener is bound and before the first
@@ -547,7 +539,7 @@ each probe as a request of the agent, one per second. Two checks of `conform env
 `health-route` and `health-silent`. No schema field changed. Only the version number changed
 in the schemas.
 
-## Changes to 0.6.0 (B16 step 1)
+## Changes to 0.6.0
 
 The envelope: `record`, `measurement`, and `terminal` are new. `trace_event`,
 `environment_trace_event`, `outcome`, and `system_report` are removed: `trace.jsonl`,
@@ -558,7 +550,7 @@ arm key `<run_id>-<arm>`, and the submission `key` equals it. The client library
 new. `conform` checks the record file, the declared measurements, and the terminal. The stubs
 write through the library. The examples hold the two `records.jsonl` files; `report.json` is gone.
 
-## Changes to 0.5.0 (B12 steps 2 and 3)
+## Changes to 0.5.0
 
 Step 2: `observation` is removed as a schema and as an embedded trace message. `submission_budget`
 leaves `limits`. `submissions_used` leaves the system report. The example `submissions_allowed`
